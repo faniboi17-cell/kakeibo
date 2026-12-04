@@ -1,0 +1,2819 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="スマート家計簿">
+    <meta name="theme-color" content="#f8fafc">
+    <title>スマート家計簿 - 高速AIレシート読取＆無駄遣い削減</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        @keyframes fadeInSlide {
+            from { opacity: 0; transform: translateY(-6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-item-in { animation: fadeInSlide 0.2s ease-out forwards; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .animate-spin-fast { animation: spin 0.65s linear infinite; }
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] { -moz-appearance: textfield; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col selection:bg-indigo-100">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-[calc(100%-2rem)] sm:w-full"></div>
+
+    <!-- Custom Confirmation Modal -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100">
+            <h3 class="text-lg font-extrabold text-slate-900 mb-2" id="modal-title">確認</h3>
+            <p class="text-sm text-slate-600 mb-6 leading-relaxed" id="modal-message">本当に実行しますか？</p>
+            <div class="flex justify-end gap-3">
+                <button type="button" id="modal-cancel" class="px-4 py-2.5 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer">
+                    キャンセル
+                </button>
+                <button type="button" id="modal-confirm" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-rose-600 text-white hover:bg-rose-700 transition-colors shadow-xs cursor-pointer">
+                    実行する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Receipt Confirmation & Registration Modal (100% Reliable Registration) -->
+    <div id="receipt-modal" class="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-50 hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 my-auto space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-lg">🧾</span>
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900" id="receipt-modal-heading">レシート読み取り結果</h3>
+                        <p class="text-[11px] text-slate-500" id="receipt-modal-sub">内容を確認して「出費に登録する」を押してください</p>
+                    </div>
+                </div>
+                <button type="button" id="btn-close-receipt-modal" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer" aria-label="閉じる">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Receipt Thumbnail & AI Reason Banner -->
+            <div class="flex items-center gap-3 bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+                <img id="receipt-modal-thumb" src="" alt="レシート画像" class="w-14 h-14 object-cover rounded-lg border border-slate-200 bg-white shrink-0">
+                <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span id="receipt-modal-speed-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-700">⚡ 高速AI解析</span>
+                        <span id="receipt-modal-model-badge" class="text-[10px] font-mono text-slate-400"></span>
+                    </div>
+                    <p id="receipt-modal-reason" class="text-xs font-bold text-slate-700 leading-snug break-words">判定理由を表示します</p>
+                </div>
+            </div>
+
+            <!-- Editable Receipt Fields -->
+            <div class="space-y-3">
+                <div>
+                    <label for="rcpt-amount" class="block text-xs font-extrabold text-slate-700 mb-1">金額（円）<span class="text-rose-500">*</span></label>
+                    <div class="relative flex items-center">
+                        <span class="absolute left-3.5 text-lg font-extrabold text-slate-400">¥</span>
+                        <input
+                            type="number"
+                            id="rcpt-amount"
+                            inputmode="numeric"
+                            min="1"
+                            step="1"
+                            placeholder="0"
+                            class="w-full pl-9 pr-4 py-2.5 text-2xl font-extrabold text-slate-900 bg-slate-50 border-2 border-slate-200 rounded-xl focus:bg-white focus:border-indigo-600 outline-none tabular-nums"
+                        >
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="rcpt-date" class="block text-xs font-bold text-slate-600 mb-1">日付</label>
+                        <input
+                            type="date"
+                            id="rcpt-date"
+                            class="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-600 outline-none"
+                        >
+                    </div>
+                    <div>
+                        <label for="rcpt-category" class="block text-xs font-bold text-slate-600 mb-1">カテゴリタグ</label>
+                        <select id="rcpt-category" class="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-600 outline-none cursor-pointer">
+                            <option value="convenience">🏪 コンビニ/自販機</option>
+                            <option value="dining">🍽️ 外食/カフェ</option>
+                            <option value="hobby">🎮 遊び/趣味</option>
+                            <option value="food">🛒 日用品/スーパー</option>
+                            <option value="transport">🚃 交通費</option>
+                            <option value="fixed">📱 サブスク/固定</option>
+                            <option value="waste">🔥 無駄な支出</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="rcpt-memo" class="block text-xs font-bold text-slate-600 mb-1">店名・メモ</label>
+                    <input
+                        type="text"
+                        id="rcpt-memo"
+                        maxlength="60"
+                        placeholder="例：セブンイレブン（お菓子・飲料）"
+                        class="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-600 outline-none"
+                    >
+                </div>
+
+                <!-- Waste / Necessary Toggle -->
+                <div>
+                    <span class="block text-xs font-bold text-slate-600 mb-1.5">無駄遣い判定（タップで切替可）</span>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="btn-rcpt-waste-yes" class="py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                            <span>🔥 無駄遣い</span>
+                        </button>
+                        <button type="button" id="btn-rcpt-waste-no" class="py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                            <span>✨ 必要な出費</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-col sm:flex-row gap-2 pt-3 border-t border-slate-100">
+                <button type="button" id="btn-rcpt-fill-form" class="sm:w-auto px-3.5 py-3 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer">
+                    フォームに反映
+                </button>
+                <button type="button" id="btn-rcpt-register" class="flex-1 py-3 px-4 rounded-xl text-sm font-extrabold bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                    <span>✅ 出費に登録する</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CSV Restore (Import) Mode Selection Modal -->
+    <div id="csv-import-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-lg">📂</span>
+                    <h3 class="text-base font-extrabold text-slate-900">CSVデータ復元（インポート）</h3>
+                </div>
+                <button type="button" id="btn-close-csv-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer" aria-label="閉じる">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 space-y-1">
+                <p class="text-xs font-bold text-slate-800" id="csv-import-filename">選択ファイル: kakeibo.csv</p>
+                <p class="text-xs text-slate-600" id="csv-import-summary">有効な明細データを検出しました</p>
+            </div>
+
+            <div class="space-y-2.5">
+                <button type="button" id="btn-csv-merge" class="w-full text-left p-3.5 rounded-xl border-2 border-indigo-600 bg-indigo-50/60 hover:bg-indigo-100/70 transition-colors cursor-pointer">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold text-indigo-950">➕ 追加マージ（重複自動スキップ・推奨）</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-600 text-white">安全</span>
+                    </div>
+                    <p class="text-[11px] text-indigo-800/80 mt-1">今あるデータに過去のCSVデータを合体します。同じ日付・種別・金額・内容のデータは重複登録しません。</p>
+                </button>
+
+                <button type="button" id="btn-csv-overwrite" class="w-full text-left p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50/60 hover:border-rose-300 transition-colors cursor-pointer">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold text-slate-800">🔄 上書き復元（全置換）</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700">完全復元</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-1">現在のデータをすべて消去し、CSVファイルの内容にまるごと置き換えます。</p>
+                </button>
+            </div>
+
+            <div class="flex justify-end pt-2 border-t border-slate-100">
+                <button type="button" id="btn-cancel-csv-import" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer">
+                    キャンセル
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- AI & Rule Settings Modal -->
+    <div id="settings-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 my-auto max-h-[90vh] overflow-y-auto space-y-5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-lg">⚙️</span>
+                    <h2 class="text-base font-extrabold text-slate-900">AI高速化・自動判定設定</h2>
+                </div>
+                <button type="button" id="btn-close-settings" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer" aria-label="閉じる">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Gemini API Settings -->
+            <div class="space-y-3 bg-indigo-50/60 border border-indigo-100 rounded-xl p-4">
+                <div class="flex items-center justify-between gap-2">
+                    <label for="setting-api-key" class="text-xs font-extrabold text-indigo-950 flex items-center gap-1.5">
+                        <span>⚡ Gemini APIキー（最速Flash-Lite優先）</span>
+                    </label>
+                    <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 underline shrink-0">
+                        キーを取得する ↗
+                    </a>
+                </div>
+                <p class="text-[11px] text-slate-600 leading-relaxed">
+                    思考トークン無効化＋画像自動圧縮（900px軽量化）＋最速Flash-Liteモデル優先で、<strong>約1.5〜3秒で高速判定</strong>します。
+                </p>
+
+                <div class="relative flex items-center">
+                    <input
+                        type="password"
+                        id="setting-api-key"
+                        placeholder="AIzaSy...（前後の空白は自動除去）"
+                        class="w-full pl-3.5 pr-16 py-2.5 text-xs font-mono bg-white border border-indigo-200 rounded-xl focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/10 outline-none"
+                    >
+                    <button type="button" id="btn-toggle-key-vis" class="absolute right-2.5 px-2.5 py-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 bg-slate-100 rounded-lg cursor-pointer">
+                        表示
+                    </button>
+                </div>
+
+                <!-- Dynamic Model Selection + Connection Test -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-1">
+                    <div class="sm:col-span-7">
+                        <label for="setting-model" class="block text-[11px] font-bold text-slate-600 mb-1">使用AIモデル（高速Flash優先）</label>
+                        <select id="setting-model" class="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-white border border-indigo-200 rounded-xl focus:border-indigo-600 outline-none cursor-pointer">
+                            <option value="auto">⚡ 最速Flash-Lite自動選択（推奨）</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-5 flex items-end">
+                        <button type="button" id="btn-test-api" class="w-full py-2 px-3 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60">
+                            <span id="test-api-label">接続テスト＆一覧取得</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Discovered Flash Models Pill Container -->
+                <div id="discovered-models-box" class="hidden space-y-1.5 pt-1">
+                    <p class="text-[10px] font-bold text-indigo-800">📡 利用可能なFlashモデル一覧（クリックで優先指定）:</p>
+                    <div id="discovered-models-list" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
+                <!-- Test Result Feedback Box -->
+                <div id="api-test-result" class="hidden rounded-xl p-3 text-xs font-medium leading-relaxed border"></div>
+
+                <div>
+                    <label for="setting-waste-criteria" class="block text-[11px] font-bold text-slate-700 mb-1">
+                        自分なりの「無駄遣い基準」（AIへの判定ルール）
+                    </label>
+                    <textarea
+                        id="setting-waste-criteria"
+                        rows="3"
+                        placeholder="例：コンビニでのついで買い、お菓子・ジュース、深夜の飲食、なんとなくのカフェ代、ソシャゲ課金、タクシーは無駄な支出。自炊用のスーパー食材や交通定期、生活必需品は無駄ではない。"
+                        class="w-full px-3 py-2 text-xs text-slate-800 bg-white border border-indigo-200 rounded-xl focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/10 outline-none leading-relaxed"
+                    ></textarea>
+                </div>
+            </div>
+
+            <!-- Rule-Based Fallback Settings -->
+            <div class="space-y-3 bg-slate-50 border border-slate-200/80 rounded-xl p-4">
+                <h3 class="text-xs font-bold text-slate-800">📏 ローカル即時ルール判定（API未設定・固定タグ時に0ms動作）</h3>
+                <p class="text-[11px] text-slate-500 leading-relaxed">
+                    APIキー未設定時やオフライン時でも、<strong>深夜23時〜翌4時・少額ついで買い（100〜999円）・高額出費</strong>から即座に無駄候補を判定します。
+                </p>
+                <div>
+                    <label for="setting-threshold" class="block text-[11px] font-bold text-slate-600 mb-1">
+                        高額出費とみなす基準額（円）
+                    </label>
+                    <div class="relative flex items-center max-w-[200px]">
+                        <span class="absolute left-3 text-xs font-bold text-slate-400">¥</span>
+                        <input
+                            type="number"
+                            id="setting-threshold"
+                            min="0"
+                            step="100"
+                            class="w-full pl-7 pr-3 py-2 text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-slate-900 outline-none tabular-nums"
+                        >
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                <button type="button" id="btn-reset-settings" class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer mr-auto">
+                    初期値に戻す
+                </button>
+                <button type="button" id="btn-save-settings" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition-colors shadow-xs cursor-pointer">
+                    設定を保存する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30">
+        <div class="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center font-extrabold text-sm shadow-xs shrink-0">
+                    ¥
+                </div>
+                <div class="min-w-0">
+                    <h1 class="font-extrabold text-sm sm:text-base tracking-tight text-slate-900 truncate">スマート家計簿</h1>
+                    <p class="text-[10px] text-slate-400 hidden sm:block leading-none mt-0.5">高速AIレシート読取＆無駄遣い削減</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" id="btn-open-settings" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200/80 text-slate-700 transition-colors cursor-pointer border border-slate-200/60">
+                    <span>⚙️ 設定</span>
+                    <span id="header-ai-badge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-600">ルール判定</span>
+                </button>
+
+                <select id="period-filter" aria-label="表示期間の選択" class="bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-xs font-bold rounded-xl px-2.5 py-2 border-none focus:ring-2 focus:ring-slate-900 outline-none cursor-pointer transition-colors">
+                    <option value="all">全期間</option>
+                </select>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-5 space-y-5">
+
+        <!-- Sample Data Info Banner -->
+        <div id="sample-banner" class="hidden bg-indigo-50 border border-indigo-200/80 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-xs text-indigo-950">
+                <span class="text-base">💡</span>
+                <span>初回見本データを表示中です。ご自身の管理を始めるには右のボタンで削除できます。</span>
+            </div>
+            <button type="button" id="btn-banner-clear" class="px-3 py-1.5 rounded-xl bg-white text-indigo-700 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold transition-colors cursor-pointer shrink-0">
+                見本データを削除
+            </button>
+        </div>
+
+        <!-- Summary Dashboard (3 Primary Cards) -->
+        <section aria-label="収支サマリー" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <!-- Current Balance -->
+            <div class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/70 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-500">現在の残高</span>
+                    <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md tabular-nums" id="summary-income-mini">今月収入 +¥0</span>
+                </div>
+                <div class="text-2xl font-extrabold tracking-tight text-slate-900 tabular-nums mt-1.5" id="summary-balance">
+                    ¥0
+                </div>
+                <span class="text-[10px] text-slate-400 mt-1">累計収支差額（総収入 - 総支出）</span>
+            </div>
+
+            <!-- Monthly Total Expense -->
+            <div class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/70 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-600" id="label-expense">今月の総支出</span>
+                    <span class="text-[10px] text-slate-400 font-bold" id="sub-expense-month">対象月</span>
+                </div>
+                <div class="text-2xl font-extrabold tracking-tight text-slate-800 tabular-nums mt-1.5" id="summary-expense">
+                    ¥0
+                </div>
+                <span class="text-[10px] text-slate-400 mt-1">すべての支出合計</span>
+            </div>
+
+            <!-- Monthly Wasteful Expense -->
+            <div class="bg-rose-600 text-white rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+                <div class="flex items-center justify-between gap-1">
+                    <span class="text-[11px] font-bold text-rose-100" id="label-waste">今月の無駄遣い合計</span>
+                    <span class="bg-rose-500/90 px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums" id="waste-ratio-badge">0%</span>
+                </div>
+                <div class="text-2xl font-extrabold tracking-tight tabular-nums mt-1.5" id="summary-waste">
+                    ¥0
+                </div>
+                <div class="mt-1 flex items-center justify-between">
+                    <span class="text-[10px] text-rose-100 font-bold" id="waste-diff-badge">先月比 計算中</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Category Breakdown Bar -->
+        <section id="category-breakdown-section" aria-label="カテゴリ別支出内訳" class="hidden bg-white rounded-2xl p-4 shadow-xs border border-slate-200/70 space-y-2.5">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold text-slate-800" id="breakdown-title">今月の支出内訳（無駄遣い比率）</span>
+                <span class="text-[11px] font-bold text-slate-500 tabular-nums" id="breakdown-summary-text"></span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex" id="breakdown-bar"></div>
+            <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px]" id="breakdown-legend"></div>
+        </section>
+
+        <!-- Ultra-Simple Entry Card + Receipt Scanner -->
+        <section aria-label="収支のクイック入力とレシート読取" class="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/70 space-y-4">
+
+            <!-- Receipt Camera / Image Scanner Bar -->
+            <div class="bg-gradient-to-r from-indigo-50 via-sky-50/70 to-indigo-50 border border-indigo-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-base shrink-0 shadow-2xs">
+                        📷
+                    </div>
+                    <div>
+                        <p class="text-xs font-extrabold text-indigo-950">レシートを撮って出費登録</p>
+                        <p class="text-[11px] text-indigo-700/80" id="receipt-subtext">画像を自動軽量化して数秒で金額・店名・無駄遣いを判定</p>
+                    </div>
+                </div>
+                <div class="shrink-0">
+                    <input type="file" id="receipt-file-input" accept="image/*" class="hidden">
+                    <button type="button" id="btn-scan-receipt" class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60">
+                        <span>📷 レシート撮影 / 画像選択</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Receipt Scanning Progress Banner -->
+            <div id="receipt-status-box" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center gap-3 animate-item-in">
+                <img id="receipt-preview-img" src="" alt="レシートプレビュー" class="w-12 h-12 object-cover rounded-lg border border-slate-200 bg-white shrink-0">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                        <span id="receipt-spinner" class="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin-fast shrink-0"></span>
+                        <p class="text-xs font-extrabold text-slate-800" id="receipt-status-title">画像を軽量化して解析中...</p>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5 truncate" id="receipt-status-detail">少々お待ちください</p>
+                </div>
+                <button type="button" id="btn-open-receipt-modal-again" class="hidden px-3 py-1.5 rounded-lg text-xs font-extrabold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer shrink-0">
+                    登録画面を開く
+                </button>
+            </div>
+
+            <!-- Main Ultra-Simple Form -->
+            <form id="transaction-form" class="space-y-3.5">
+                <!-- Large Numeric Amount Field + Immediate Submit -->
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="input-amount" class="text-[11px] font-bold text-slate-500">金額を入力して追加（固定タグなら0秒即登録）</label>
+                        <span class="text-[10px] font-bold text-indigo-600" id="auto-mode-hint">⚡ 高速自動判定</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <div class="relative flex-1 flex items-center">
+                            <span class="absolute left-4 text-xl font-extrabold text-slate-400 select-none">¥</span>
+                            <input
+                                type="number"
+                                id="input-amount"
+                                inputmode="numeric"
+                                placeholder="0"
+                                min="1"
+                                step="1"
+                                required
+                                class="w-full pl-10 pr-4 py-3 text-2xl sm:text-3xl font-extrabold text-slate-900 bg-slate-50 border-2 border-slate-200 rounded-xl focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 outline-none transition-all tabular-nums placeholder:text-slate-300"
+                            >
+                        </div>
+                        <button
+                            type="submit"
+                            id="btn-submit"
+                            class="px-5 sm:px-7 py-3 rounded-xl font-extrabold text-sm sm:text-base text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
+                        >
+                            <span id="submit-icon">⚡</span>
+                            <span id="submit-label">自動追加</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 1-Tap Category / Tag Chips (Includes Income Tag) -->
+                <div id="category-section" class="space-y-1.5">
+                    <div id="category-buttons" class="flex flex-wrap gap-1.5">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+
+                <!-- Collapsible Optional Date & Memo Toggle -->
+                <div class="pt-0.5">
+                    <button type="button" id="btn-toggle-extra" class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-slate-700 transition-colors cursor-pointer">
+                        <svg id="extra-chevron" class="w-3.5 h-3.5 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                        <span>日付・メモを編集（任意）</span>
+                    </button>
+
+                    <div id="extra-fields" class="hidden grid-cols-1 sm:grid-cols-12 gap-2.5 mt-2.5 pt-2.5 border-t border-slate-100">
+                        <div class="sm:col-span-4">
+                            <label for="input-date" class="block text-[10px] font-bold text-slate-500 mb-1">日付</label>
+                            <input
+                                type="date"
+                                id="input-date"
+                                class="w-full px-3 py-2 text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-slate-900 outline-none"
+                            >
+                        </div>
+                        <div class="sm:col-span-8">
+                            <label for="input-memo" class="block text-[10px] font-bold text-slate-500 mb-1">メモ（空欄でも自動判定されます）</label>
+                            <input
+                                type="text"
+                                id="input-memo"
+                                placeholder="例：コンビニ、友達とランチ、バイト代"
+                                maxlength="60"
+                                class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-slate-900 outline-none placeholder:text-slate-400"
+                            >
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <!-- Monthly Waste Reduction Comparison Table -->
+        <section aria-label="月ごとの無駄遣い削減レポート表" class="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/70 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                        <span class="w-2 h-4 rounded-full bg-rose-500 inline-block"></span>
+                        月ごとの「無駄遣い」削減レポート
+                    </h2>
+                    <p class="text-[11px] text-slate-400 mt-0.5">先月と比べて無駄遣いを減らせたか自動比較（行タップでその月に絞り込み）</p>
+                </div>
+                <button type="button" id="btn-reset-period-table" class="hidden px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 cursor-pointer">
+                    全期間に戻す
+                </button>
+            </div>
+
+            <div class="overflow-x-auto -mx-4 sm:-mx-5 px-4 sm:px-5">
+                <table class="w-full text-left border-collapse min-w-[480px]">
+                    <thead>
+                        <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 tracking-wider">
+                            <th class="py-2.5 pr-3">対象月</th>
+                            <th class="py-2.5 px-3 text-right">総支出</th>
+                            <th class="py-2.5 px-3 text-right text-rose-600">無駄遣い合計</th>
+                            <th class="py-2.5 px-3 text-right">先月比</th>
+                            <th class="py-2.5 pl-3 text-right">判定バッジ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="monthly-comparison-body" class="divide-y divide-slate-100 text-sm">
+                        <!-- Rendered dynamically via JS -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="table-empty-state" class="hidden py-6 text-center text-xs text-slate-400">
+                データを登録すると月ごとの削減比較表が表示されます
+            </div>
+        </section>
+
+        <!-- Transaction History List with Filter Tabs -->
+        <section aria-label="明細一覧" class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-extrabold text-slate-700">明細一覧</h2>
+                    <span class="text-xs text-slate-400 font-bold" id="history-count">0件</span>
+                </div>
+
+                <!-- Filter Pills -->
+                <div class="flex items-center bg-slate-200/70 p-1 rounded-xl text-xs font-bold" role="tablist">
+                    <button type="button" data-filter="all" class="filter-tab px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs transition-all cursor-pointer">
+                        すべて
+                    </button>
+                    <button type="button" data-filter="waste" class="filter-tab px-3 py-1.5 rounded-lg text-slate-600 hover:text-rose-600 transition-all flex items-center gap-1 cursor-pointer">
+                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                        無駄遣いのみ
+                    </button>
+                    <button type="button" data-filter="income" class="filter-tab px-3 py-1.5 rounded-lg text-slate-600 hover:text-emerald-600 transition-all cursor-pointer">
+                        収入のみ
+                    </button>
+                </div>
+            </div>
+
+            <div id="transaction-list" class="space-y-2.5">
+                <!-- Items rendered dynamically via JS -->
+            </div>
+
+            <!-- Empty State -->
+            <div id="empty-state" class="hidden bg-white rounded-2xl p-8 text-center border border-slate-200/70">
+                <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3 text-xl">
+                    🧾
+                </div>
+                <p class="text-sm font-bold text-slate-600 mb-1" id="empty-title">該当する記録がありません</p>
+                <p class="text-xs text-slate-400 mb-4">金額を入力して追加するか、レシート撮影・CSV復元で記録を表示できます</p>
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    <button type="button" id="btn-empty-restore-csv" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-colors cursor-pointer">
+                        📂 CSVファイルから復元する
+                    </button>
+                    <button type="button" id="btn-empty-sample" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer">
+                        見本サンプルデータを復元する
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer Utilities (Backup & Restore) -->
+    <footer class="max-w-3xl w-full mx-auto px-4 py-6 mt-auto border-t border-slate-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-slate-500">
+        <div class="flex items-center gap-1.5 text-slate-400">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+            <span>変更はすべてブラウザ内に即時自動保存されます</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <input type="file" id="csv-file-input" accept=".csv,text/csv" class="hidden">
+            <button type="button" id="btn-import-csv" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 font-bold transition-colors cursor-pointer">
+                <span>📂 CSV復元</span>
+            </button>
+            <button type="button" id="btn-export-csv" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 font-bold transition-colors cursor-pointer">
+                <span>💾 CSV出力</span>
+            </button>
+            <button type="button" id="btn-clear-data" class="px-2 py-1.5 hover:text-rose-600 font-bold transition-colors cursor-pointer">
+                全削除
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * スマート家計簿 - 写真登録バグ修正・確認モーダル登録・最速Flash-Lite優先＆思考トークン無効化・localStorage自動保存
+         */
+        (function () {
+            // Storage Keys (Backward-compatible with existing user data)
+            const STORAGE_KEY_TX = 'smart_kakeibo_tx_v3';
+            const STORAGE_KEY_SETTINGS = 'smart_kakeibo_settings_v4';
+            const STORAGE_KEY_INIT = 'smart_kakeibo_init_v3';
+            const STORAGE_KEY_SAMPLE_BANNER = 'smart_kakeibo_sample_banner_v3';
+
+            // Fastest lightweight models prioritized first
+            const FAST_FLASH_PRIORITY = [
+                'gemini-2.5-flash-lite',
+                'gemini-2.0-flash-lite',
+                'gemini-2.0-flash',
+                'gemini-2.5-flash'
+            ];
+
+            const discoveredModelsCache = {
+                apiKey: '',
+                models: [],
+                fetchedAt: 0
+            };
+
+            const DEFAULT_SETTINGS = {
+                apiKey: '',
+                model: 'auto',
+                cachedFlashModels: [],
+                wasteCriteria: 'コンビニでのついで買い、お菓子・ジュース、深夜の飲食、なんとなくのカフェ代、ソシャゲ課金、タクシー利用、衝動買いは「無駄遣い」。自炊用の食料品、学業・仕事目的の利用、定期券・交通費、家賃光熱費などの生活必需品は無駄ではない。',
+                threshold: 3000
+            };
+
+            // 1-Tap Category Chips (Includes Income chip for 1-tap access)
+            const CATEGORY_CHIPS = [
+                { id: 'auto', label: '✨ 自動判定', isAuto: true },
+                { id: 'convenience', label: '🏪 コンビニ/自販機', isWaste: true, catName: 'コンビニ/自販機', badgeClass: 'bg-rose-100 text-rose-700 border-rose-200', colorHex: '#f43f5e' },
+                { id: 'dining', label: '🍽️ 外食/カフェ', isWaste: false, catName: '外食/カフェ', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200', colorHex: '#f59e0b' },
+                { id: 'hobby', label: '🎮 遊び/趣味', isWaste: false, catName: '遊び/趣味', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200', colorHex: '#0ea5e9' },
+                { id: 'food', label: '🛒 日用品/スーパー', isWaste: false, catName: '日用品/スーパー', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200', colorHex: '#64748b' },
+                { id: 'transport', label: '🚃 交通費', isWaste: false, catName: '交通費', badgeClass: 'bg-teal-50 text-teal-700 border-teal-200', colorHex: '#14b8a6' },
+                { id: 'fixed', label: '📱 サブスク/固定', isWaste: false, catName: 'サブスク/固定', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200', colorHex: '#6366f1' },
+                { id: 'waste', label: '🔥 無駄な支出', isWaste: true, catName: '無駄な支出', badgeClass: 'bg-rose-100 text-rose-700 border-rose-200', colorHex: '#e11d48' },
+                { id: 'income', label: '💰 収入', isIncome: true, catName: '収入', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200', colorHex: '#10b981' }
+            ];
+
+            // State
+            let state = {
+                transactions: [],
+                settings: { ...DEFAULT_SETTINGS },
+                selectedChip: 'auto',
+                selectedPeriod: 'all',
+                listFilter: 'all',
+                isSampleBannerVisible: false,
+                isExtraOpen: false,
+                isSubmitting: false,
+                pendingCsvRecords: [],
+                // Receipt Modal State
+                receiptDraft: {
+                    dataUrl: '',
+                    amount: 0,
+                    date: '',
+                    chip: 'food',
+                    memo: '',
+                    isWaste: false,
+                    reason: '',
+                    usedModel: ''
+                }
+            };
+
+            // DOM Elements
+            const els = {
+                toastContainer: document.getElementById('toast-container'),
+                confirmModal: document.getElementById('confirm-modal'),
+                modalTitle: document.getElementById('modal-title'),
+                modalMessage: document.getElementById('modal-message'),
+                modalCancel: document.getElementById('modal-cancel'),
+                modalConfirm: document.getElementById('modal-confirm'),
+                // Receipt Confirmation Modal
+                receiptModal: document.getElementById('receipt-modal'),
+                receiptModalHeading: document.getElementById('receipt-modal-heading'),
+                receiptModalSub: document.getElementById('receipt-modal-sub'),
+                btnCloseReceiptModal: document.getElementById('btn-close-receipt-modal'),
+                receiptModalThumb: document.getElementById('receipt-modal-thumb'),
+                receiptModalSpeedBadge: document.getElementById('receipt-modal-speed-badge'),
+                receiptModalModelBadge: document.getElementById('receipt-modal-model-badge'),
+                receiptModalReason: document.getElementById('receipt-modal-reason'),
+                rcptAmount: document.getElementById('rcpt-amount'),
+                rcptDate: document.getElementById('rcpt-date'),
+                rcptCategory: document.getElementById('rcpt-category'),
+                rcptMemo: document.getElementById('rcpt-memo'),
+                btnRcptWasteYes: document.getElementById('btn-rcpt-waste-yes'),
+                btnRcptWasteNo: document.getElementById('btn-rcpt-waste-no'),
+                btnRcptFillForm: document.getElementById('btn-rcpt-fill-form'),
+                btnRcptRegister: document.getElementById('btn-rcpt-register'),
+                // CSV Import Modal
+                csvImportModal: document.getElementById('csv-import-modal'),
+                btnCloseCsvModal: document.getElementById('btn-close-csv-modal'),
+                csvImportFilename: document.getElementById('csv-import-filename'),
+                csvImportSummary: document.getElementById('csv-import-summary'),
+                btnCsvMerge: document.getElementById('btn-csv-merge'),
+                btnCsvOverwrite: document.getElementById('btn-csv-overwrite'),
+                btnCancelCsvImport: document.getElementById('btn-cancel-csv-import'),
+                // Settings Modal
+                settingsModal: document.getElementById('settings-modal'),
+                btnOpenSettings: document.getElementById('btn-open-settings'),
+                btnCloseSettings: document.getElementById('btn-close-settings'),
+                settingApiKey: document.getElementById('setting-api-key'),
+                btnToggleKeyVis: document.getElementById('btn-toggle-key-vis'),
+                settingModel: document.getElementById('setting-model'),
+                btnTestApi: document.getElementById('btn-test-api'),
+                testApiLabel: document.getElementById('test-api-label'),
+                discoveredModelsBox: document.getElementById('discovered-models-box'),
+                discoveredModelsList: document.getElementById('discovered-models-list'),
+                apiTestResult: document.getElementById('api-test-result'),
+                settingWasteCriteria: document.getElementById('setting-waste-criteria'),
+                settingThreshold: document.getElementById('setting-threshold'),
+                btnResetSettings: document.getElementById('btn-reset-settings'),
+                btnSaveSettings: document.getElementById('btn-save-settings'),
+                // Header & Banner
+                headerAiBadge: document.getElementById('header-ai-badge'),
+                periodFilter: document.getElementById('period-filter'),
+                sampleBanner: document.getElementById('sample-banner'),
+                btnBannerClear: document.getElementById('btn-banner-clear'),
+                // Summary & Breakdown
+                summaryBalance: document.getElementById('summary-balance'),
+                summaryIncomeMini: document.getElementById('summary-income-mini'),
+                labelExpense: document.getElementById('label-expense'),
+                subExpenseMonth: document.getElementById('sub-expense-month'),
+                summaryExpense: document.getElementById('summary-expense'),
+                labelWaste: document.getElementById('label-waste'),
+                summaryWaste: document.getElementById('summary-waste'),
+                wasteRatioBadge: document.getElementById('waste-ratio-badge'),
+                wasteDiffBadge: document.getElementById('waste-diff-badge'),
+                categoryBreakdownSection: document.getElementById('category-breakdown-section'),
+                breakdownTitle: document.getElementById('breakdown-title'),
+                breakdownSummaryText: document.getElementById('breakdown-summary-text'),
+                breakdownBar: document.getElementById('breakdown-bar'),
+                breakdownLegend: document.getElementById('breakdown-legend'),
+                // Receipt Scanner
+                receiptFileInput: document.getElementById('receipt-file-input'),
+                btnScanReceipt: document.getElementById('btn-scan-receipt'),
+                receiptSubtext: document.getElementById('receipt-subtext'),
+                receiptStatusBox: document.getElementById('receipt-status-box'),
+                receiptPreviewImg: document.getElementById('receipt-preview-img'),
+                receiptSpinner: document.getElementById('receipt-spinner'),
+                receiptStatusTitle: document.getElementById('receipt-status-title'),
+                receiptStatusDetail: document.getElementById('receipt-status-detail'),
+                btnOpenReceiptModalAgain: document.getElementById('btn-open-receipt-modal-again'),
+                // Form
+                form: document.getElementById('transaction-form'),
+                autoModeHint: document.getElementById('auto-mode-hint'),
+                inputAmount: document.getElementById('input-amount'),
+                btnSubmit: document.getElementById('btn-submit'),
+                submitIcon: document.getElementById('submit-icon'),
+                submitLabel: document.getElementById('submit-label'),
+                categoryButtons: document.getElementById('category-buttons'),
+                btnToggleExtra: document.getElementById('btn-toggle-extra'),
+                extraChevron: document.getElementById('extra-chevron'),
+                extraFields: document.getElementById('extra-fields'),
+                inputDate: document.getElementById('input-date'),
+                inputMemo: document.getElementById('input-memo'),
+                // Table & List
+                btnResetPeriodTable: document.getElementById('btn-reset-period-table'),
+                monthlyComparisonBody: document.getElementById('monthly-comparison-body'),
+                tableEmptyState: document.getElementById('table-empty-state'),
+                historyCount: document.getElementById('history-count'),
+                filterTabs: document.querySelectorAll('.filter-tab'),
+                transactionList: document.getElementById('transaction-list'),
+                emptyState: document.getElementById('empty-state'),
+                emptyTitle: document.getElementById('empty-title'),
+                btnEmptyRestoreCsv: document.getElementById('btn-empty-restore-csv'),
+                btnEmptySample: document.getElementById('btn-empty-sample'),
+                // Footer
+                csvFileInput: document.getElementById('csv-file-input'),
+                btnImportCsv: document.getElementById('btn-import-csv'),
+                btnExportCsv: document.getElementById('btn-export-csv'),
+                btnClearData: document.getElementById('btn-clear-data')
+            };
+
+            // =========================================================================
+            // Utilities
+            // =========================================================================
+            function getTodayString() {
+                const now = new Date();
+                const y = now.getFullYear();
+                const m = String(now.getMonth() + 1).padStart(2, '0');
+                const d = String(now.getDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+            }
+
+            function getCurrentYearMonth() {
+                return getTodayString().slice(0, 7);
+            }
+
+            function getOffsetMonthDate(monthOffset, day) {
+                const now = new Date();
+                const d = new Date(now.getFullYear(), now.getMonth() + monthOffset, day);
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const dayStr = String(d.getDate()).padStart(2, '0');
+                return `${y}-${m}-${dayStr}`;
+            }
+
+            function formatYen(amount) {
+                return '¥' + Math.abs(Math.round(Number(amount) || 0)).toLocaleString('ja-JP');
+            }
+
+            function formatDateDisplay(dateStr) {
+                return dateStr ? dateStr.replace(/-/g, '/') : '';
+            }
+
+            function formatYearMonthJP(ym) {
+                const [y, m] = ym.split('-');
+                return `${y}年${Number(m)}月`;
+            }
+
+            function escapeHTML(str) {
+                const div = document.createElement('div');
+                div.textContent = str == null ? '' : String(str);
+                return div.innerHTML;
+            }
+
+            function getChipObj(chipId) {
+                return CATEGORY_CHIPS.find(c => c.id === chipId) || CATEGORY_CHIPS[4];
+            }
+
+            function getCleanApiKey() {
+                return (state.settings.apiKey || '').replace(/\s+/g, '').trim();
+            }
+
+            function hasApiKey() {
+                return getCleanApiKey().length >= 10;
+            }
+
+            /**
+             * Parse numeric amount safely from numbers or strings like "1,280" or "¥1,280"
+             */
+            function parseSafeAmount(val) {
+                if (typeof val === 'number' && !isNaN(val)) {
+                    return Math.max(0, Math.round(val));
+                }
+                if (typeof val === 'string') {
+                    const normalized = val.replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0));
+                    const cleaned = normalized.replace(/[^\d.]/g, '');
+                    const parsed = parseFloat(cleaned);
+                    return isNaN(parsed) ? 0 : Math.max(0, Math.round(parsed));
+                }
+                return 0;
+            }
+
+            /**
+             * Robust JSON parser that handles markdown fences and comma-formatted numbers
+             */
+            function parseJsonSafely(rawText) {
+                if (!rawText || typeof rawText !== 'string') {
+                    throw new Error('AIからの応答テキストが空です');
+                }
+                let cleaned = rawText.trim();
+                cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+                const firstBrace = cleaned.indexOf('{');
+                const lastBrace = cleaned.lastIndexOf('}');
+                if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+                    cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+                }
+                try {
+                    return JSON.parse(cleaned);
+                } catch (_) {
+                    // Fix unquoted comma numbers like "amount": 1,280 -> "amount": 1280
+                    const fixedCommas = cleaned.replace(/:\s*(\d{1,3}(?:,\d{3})+)/g, (_, num) => ': ' + num.replace(/,/g, ''));
+                    return JSON.parse(fixedCommas);
+                }
+            }
+
+            function isTransactionWaste(tx) {
+                if (!tx || tx.type === 'income') return false;
+                if (typeof tx.isWaste === 'boolean') return tx.isWaste;
+                return Boolean(getChipObj(tx.chip).isWaste);
+            }
+
+            // =========================================================================
+            // LocalStorage Persistence
+            // =========================================================================
+            function loadState() {
+                try {
+                    const savedSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
+                    if (savedSettings) {
+                        const parsed = JSON.parse(savedSettings);
+                        state.settings = { ...DEFAULT_SETTINGS, ...parsed };
+                    }
+                    if (state.settings.apiKey) {
+                        state.settings.apiKey = state.settings.apiKey.replace(/\s+/g, '').trim();
+                    }
+                    if (Array.isArray(state.settings.cachedFlashModels) && state.settings.cachedFlashModels.length > 0 && state.settings.apiKey) {
+                        discoveredModelsCache.apiKey = state.settings.apiKey;
+                        discoveredModelsCache.models = [...state.settings.cachedFlashModels];
+                        discoveredModelsCache.fetchedAt = Date.now();
+                    }
+                } catch (e) {
+                    console.error('Settings load error:', e);
+                }
+
+                try {
+                    const savedTx = localStorage.getItem(STORAGE_KEY_TX);
+                    const hasInit = localStorage.getItem(STORAGE_KEY_INIT) === 'true';
+                    const savedBannerFlag = localStorage.getItem(STORAGE_KEY_SAMPLE_BANNER);
+
+                    if (savedTx !== null) {
+                        const parsedTx = JSON.parse(savedTx);
+                        if (Array.isArray(parsedTx)) {
+                            state.transactions = parsedTx;
+                            state.isSampleBannerVisible = savedBannerFlag === 'true' && parsedTx.length > 0;
+                            if (!hasInit) localStorage.setItem(STORAGE_KEY_INIT, 'true');
+                            return;
+                        }
+                    }
+
+                    if (!hasInit) {
+                        insertSampleData(true);
+                        state.isSampleBannerVisible = true;
+                        localStorage.setItem(STORAGE_KEY_INIT, 'true');
+                        localStorage.setItem(STORAGE_KEY_SAMPLE_BANNER, 'true');
+                        saveTransactions();
+                    } else {
+                        state.transactions = [];
+                        state.isSampleBannerVisible = false;
+                    }
+                } catch (e) {
+                    console.error('Transactions load error:', e);
+                }
+            }
+
+            function saveTransactions() {
+                try {
+                    localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(state.transactions));
+                    localStorage.setItem(STORAGE_KEY_INIT, 'true');
+                    localStorage.setItem(STORAGE_KEY_SAMPLE_BANNER, state.isSampleBannerVisible ? 'true' : 'false');
+                } catch (e) {
+                    console.error('Save transactions error:', e);
+                    showToast('⚠️ データの自動保存に失敗しました', 'error');
+                }
+            }
+
+            function saveSettings() {
+                try {
+                    state.settings.apiKey = getCleanApiKey();
+                    localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(state.settings));
+                } catch (e) {
+                    console.error('Save settings error:', e);
+                    showToast('⚠️ 設定の保存に失敗しました', 'error');
+                }
+            }
+
+            // =========================================================================
+            // High-Speed Gemini Flash-Lite Discovery & Zero-Thinking API Execution
+            // =========================================================================
+            function filterAndSortFastFlashModels(rawModels) {
+                if (!Array.isArray(rawModels)) return [];
+
+                const excludedRegex = /(pro|ultra|argon|image|tts|embedding|aqa|bison|gecko|imagen|veo|lyria|1\.5|1\.0|exp-0827|thinking)/i;
+
+                const validFlash = rawModels
+                    .filter(m => {
+                        const methods = m.supportedGenerationMethods || [];
+                        if (!methods.includes('generateContent')) return false;
+                        const shortName = (m.name || '').replace(/^models\//, '');
+                        if (!/flash/i.test(shortName)) return false;
+                        if (excludedRegex.test(shortName)) return false;
+                        return true;
+                    })
+                    .map(m => (m.name || '').replace(/^models\//, ''));
+
+                const unique = Array.from(new Set(validFlash));
+
+                // Prioritize fastest lightweight models (flash-lite first, then 2.0-flash, then 2.5-flash)
+                function speedScore(name) {
+                    if (name === 'gemini-2.5-flash-lite') return 1000;
+                    if (name === 'gemini-2.0-flash-lite') return 950;
+                    if (name === 'gemini-2.0-flash') return 900;
+                    if (name === 'gemini-2.5-flash') return 850;
+                    let score = 500;
+                    if (/flash-lite/i.test(name)) score += 200;
+                    if (/preview/i.test(name)) score -= 50;
+                    if (/-latest$/i.test(name)) score -= 80;
+                    return score;
+                }
+
+                return unique.sort((a, b) => speedScore(b) - speedScore(a));
+            }
+
+            async function fetchAvailableFlashModels(apiKey, forceRefresh = false) {
+                const cleanKey = (apiKey || '').replace(/\s+/g, '').trim();
+                if (!cleanKey) return [];
+
+                const now = Date.now();
+                if (
+                    !forceRefresh &&
+                    discoveredModelsCache.apiKey === cleanKey &&
+                    discoveredModelsCache.models.length > 0 &&
+                    now - discoveredModelsCache.fetchedAt < 30 * 60 * 1000
+                ) {
+                    return discoveredModelsCache.models;
+                }
+
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 8000);
+
+                try {
+                    const listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}&pageSize=100`;
+                    const response = await fetch(listUrl, {
+                        method: 'GET',
+                        headers: { 'x-goog-api-key': cleanKey },
+                        signal: controller.signal
+                    });
+
+                    if (!response.ok) {
+                        const errText = await response.text();
+                        let errMsg = `HTTP ${response.status}`;
+                        try {
+                            const j = JSON.parse(errText);
+                            errMsg = j?.error?.message || errMsg;
+                        } catch (_) {}
+                        throw new Error(`モデル一覧取得失敗 (${response.status}): ${errMsg}`);
+                    }
+
+                    const data = await response.json();
+                    const filtered = filterAndSortFastFlashModels(data.models || []);
+
+                    discoveredModelsCache.apiKey = cleanKey;
+                    discoveredModelsCache.models = filtered;
+                    discoveredModelsCache.fetchedAt = now;
+
+                    if (filtered.length > 0) {
+                        state.settings.cachedFlashModels = filtered;
+                        saveSettings();
+                    }
+
+                    return filtered;
+                } finally {
+                    clearTimeout(timer);
+                }
+            }
+
+            /**
+             * Fast Gemini caller with:
+             * - Cached Flash-Lite priority (zero discovery overhead on normal runs)
+             * - thinkingConfig: { thinkingBudget: 0 } to eliminate reasoning latency (graceful retry without if unsupported)
+             * - Strict 12-second AbortController timeout per model
+             */
+            async function callGeminiFast(apiKey, basePayload, options = {}) {
+                const cleanKey = (apiKey || '').replace(/\s+/g, '').trim();
+                if (!cleanKey) throw new Error('APIキーが設定されていません');
+
+                let cachedOrDiscovered = Array.isArray(state.settings.cachedFlashModels)
+                    ? [...state.settings.cachedFlashModels]
+                    : [];
+
+                // Only query models.list if explicitly requested or if cache is empty
+                if (options.forceRefreshModels || cachedOrDiscovered.length === 0) {
+                    try {
+                        cachedOrDiscovered = await fetchAvailableFlashModels(cleanKey, Boolean(options.forceRefreshModels));
+                    } catch (listErr) {
+                        if (/API key not valid|API_KEY_INVALID|permission denied/i.test(listErr.message || '')) {
+                            throw listErr;
+                        }
+                    }
+                }
+
+                // Merge FAST_FLASH_PRIORITY first so fastest models always run before slower ones
+                const mergedPool = Array.from(new Set([
+                    ...FAST_FLASH_PRIORITY,
+                    ...cachedOrDiscovered
+                ]));
+
+                const preferred = options.preferredModel !== undefined ? options.preferredModel : state.settings.model;
+                let candidates = [...mergedPool];
+                if (preferred && preferred !== 'auto') {
+                    const cleanPreferred = preferred.replace(/^models\//, '');
+                    candidates = [cleanPreferred, ...mergedPool.filter(m => m !== cleanPreferred)];
+                }
+
+                const attemptLogs = [];
+
+                for (let i = 0; i < candidates.length; i++) {
+                    const modelName = candidates[i];
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+
+                    // Disable hidden thinking tokens on 2.5+ models for maximum speed
+                    const supportsThinkingConfig = /2\.5|3\./.test(modelName);
+                    const payloadWithZeroThinking = supportsThinkingConfig
+                        ? {
+                            ...basePayload,
+                            generationConfig: {
+                                ...(basePayload.generationConfig || {}),
+                                thinkingConfig: { thinkingBudget: 0 }
+                            }
+                        }
+                        : basePayload;
+
+                    const executeFetch = async (payloadToSend) => {
+                        const controller = new AbortController();
+                        const timeoutId = setTimeout(() => controller.abort(), 12000);
+                        try {
+                            return await fetch(url, {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'x-goog-api-key': cleanKey
+                                },
+                                body: JSON.stringify(payloadToSend),
+                                signal: controller.signal
+                            });
+                        } finally {
+                            clearTimeout(timeoutId);
+                        }
+                    };
+
+                    try {
+                        let response = await executeFetch(payloadWithZeroThinking);
+
+                        // Graceful retry without thinkingConfig if model rejects that field
+                        if (!response.ok && response.status === 400 && supportsThinkingConfig) {
+                            const errCheck = await response.text();
+                            if (/thinking/i.test(errCheck)) {
+                                response = await executeFetch(basePayload);
+                            } else {
+                                attemptLogs.push(`${modelName} (400)`);
+                                if (i < candidates.length - 1) continue;
+                                throw new Error(`${modelName} (400): ${errCheck.slice(0, 120)}`);
+                            }
+                        }
+
+                        if (!response.ok) {
+                            const errBodyText = await response.text();
+                            let errMessage = `HTTP ${response.status}`;
+                            try {
+                                const errJson = JSON.parse(errBodyText);
+                                errMessage = errJson?.error?.message || errMessage;
+                            } catch (_) {}
+
+                            attemptLogs.push(`${modelName} (${response.status})`);
+                            if (i < candidates.length - 1) continue;
+                            throw new Error(`${modelName} (${response.status}): ${errMessage}`);
+                        }
+
+                        const data = await response.json();
+                        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                        if (!text) {
+                            attemptLogs.push(`${modelName} (空応答)`);
+                            if (i < candidates.length - 1) continue;
+                            throw new Error(`${modelName}: AI応答が空でした`);
+                        }
+
+                        return {
+                            text,
+                            usedModel: modelName,
+                            discoveredModels: cachedOrDiscovered
+                        };
+                    } catch (err) {
+                        const isTimeout = err.name === 'AbortError';
+                        attemptLogs.push(`${modelName} (${isTimeout ? '12秒タイムアウト' : '通信エラー'})`);
+                        if (i < candidates.length - 1) continue;
+                        throw new Error(`高速AI判定に失敗しました [${attemptLogs.join(' / ')}]`);
+                    }
+                }
+
+                throw new Error('利用可能なFlashモデルが見つかりませんでした');
+            }
+
+            // =========================================================================
+            // Toast & Confirm Modal
+            // =========================================================================
+            function showToast(message, type = 'success') {
+                const toast = document.createElement('div');
+                let bgClass = 'bg-slate-900';
+                if (type === 'error') bgClass = 'bg-rose-600';
+                if (type === 'ai') bgClass = 'bg-indigo-600';
+
+                toast.className = `${bgClass} text-white text-xs font-bold px-4 py-3 rounded-xl shadow-lg flex items-center gap-2 animate-item-in pointer-events-auto leading-snug`;
+                toast.textContent = message;
+                els.toastContainer.appendChild(toast);
+
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transform = 'translateY(-6px)';
+                    toast.style.transition = 'all 0.2s ease';
+                    setTimeout(() => toast.remove(), 220);
+                }, 3500);
+            }
+
+            let pendingConfirmCallback = null;
+            function openConfirmModal(title, message, confirmBtnText, onConfirm) {
+                els.modalTitle.textContent = title;
+                els.modalMessage.textContent = message;
+                els.modalConfirm.textContent = confirmBtnText;
+                pendingConfirmCallback = onConfirm;
+                els.confirmModal.classList.remove('hidden');
+                els.confirmModal.classList.add('flex');
+            }
+
+            function closeConfirmModal() {
+                els.confirmModal.classList.add('hidden');
+                els.confirmModal.classList.remove('flex');
+                pendingConfirmCallback = null;
+            }
+
+            function updateAiStatusUI() {
+                if (hasApiKey()) {
+                    els.headerAiBadge.textContent = '⚡ AI高速ON';
+                    els.headerAiBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-700';
+                    els.autoModeHint.textContent = '⚡ Flash-Lite最速AI判定ON';
+                    els.receiptSubtext.textContent = '⚡ 画像を900px軽量化して数秒で金額・店名・無駄遣いを判定';
+                } else {
+                    els.headerAiBadge.textContent = '⚙️ ルール判定';
+                    els.headerAiBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-600';
+                    els.autoModeHint.textContent = '⚙️ 0ms即時ルール判定（APIキー不要）';
+                    els.receiptSubtext.textContent = 'レシート画像から合計金額を読み取って登録できます';
+                }
+            }
+
+            function renderModelOptionsInSettings(modelsList) {
+                const uniqueModels = Array.from(new Set([
+                    ...FAST_FLASH_PRIORITY,
+                    ...(Array.isArray(modelsList) ? modelsList : [])
+                ]));
+
+                const currentSelected = els.settingModel.value || state.settings.model || 'auto';
+                els.settingModel.innerHTML = `<option value="auto">⚡ 最速Flash-Lite自動選択（推奨）</option>`;
+
+                uniqueModels.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m;
+                    opt.textContent = m;
+                    els.settingModel.appendChild(opt);
+                });
+
+                els.settingModel.value = (currentSelected === 'auto' || uniqueModels.includes(currentSelected))
+                    ? currentSelected
+                    : 'auto';
+
+                if (Array.isArray(modelsList) && modelsList.length > 0) {
+                    els.discoveredModelsBox.classList.remove('hidden');
+                    els.discoveredModelsList.innerHTML = '';
+                    modelsList.forEach(m => {
+                        const pill = document.createElement('button');
+                        pill.type = 'button';
+                        const isPicked = els.settingModel.value === m;
+                        pill.className = `px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-colors cursor-pointer ${
+                            isPicked
+                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                        }`;
+                        pill.textContent = m;
+                        pill.addEventListener('click', () => {
+                            els.settingModel.value = m;
+                            renderModelOptionsInSettings(modelsList);
+                        });
+                        els.discoveredModelsList.appendChild(pill);
+                    });
+                } else {
+                    els.discoveredModelsBox.classList.add('hidden');
+                }
+            }
+
+            // =========================================================================
+            // Instant Rule-Based & Fast Gemini Text Classification
+            // =========================================================================
+            function classifyRuleBased(amount, memo, chipId, dateStr) {
+                const now = new Date();
+                const hour = now.getHours();
+                const cleanMemo = (memo || '').trim();
+                const threshold = Number(state.settings.threshold) || 0;
+
+                if (chipId === 'convenience') {
+                    return {
+                        chip: 'convenience',
+                        isWaste: true,
+                        label: cleanMemo || 'コンビニ/自販機',
+                        judgeMethod: 'rule',
+                        judgeReason: 'コンビニ/自販機タグのため無駄遣い判定'
+                    };
+                }
+                if (chipId === 'waste') {
+                    return {
+                        chip: 'waste',
+                        isWaste: true,
+                        label: cleanMemo || '無駄な支出',
+                        judgeMethod: 'manual',
+                        judgeReason: '無駄遣いとして記録'
+                    };
+                }
+                if (chipId !== 'auto') {
+                    const chipObj = getChipObj(chipId);
+                    return {
+                        chip: chipId,
+                        isWaste: false,
+                        label: cleanMemo || chipObj.catName,
+                        judgeMethod: 'manual',
+                        judgeReason: null
+                    };
+                }
+
+                if (cleanMemo && /コンビニ|自販機|ガチャ|課金|衝動|タクシー|お菓子|深夜|ラーメン|スタバ|カフェ/.test(cleanMemo)) {
+                    return {
+                        chip: 'waste',
+                        isWaste: true,
+                        label: cleanMemo,
+                        judgeMethod: 'rule',
+                        judgeReason: 'キーワードから無駄遣いと判定'
+                    };
+                }
+                if (hour >= 23 || hour <= 4) {
+                    return {
+                        chip: 'waste',
+                        isWaste: true,
+                        label: cleanMemo || '深夜の出費',
+                        judgeMethod: 'rule',
+                        judgeReason: '深夜の出費（23時〜翌4時）'
+                    };
+                }
+                if (amount >= 100 && amount <= 999) {
+                    return {
+                        chip: 'waste',
+                        isWaste: true,
+                        label: cleanMemo || '少額ついで買い',
+                        judgeMethod: 'rule',
+                        judgeReason: '少額ついで買い候補（100〜999円）'
+                    };
+                }
+                if (threshold > 0 && amount >= threshold) {
+                    return {
+                        chip: 'waste',
+                        isWaste: true,
+                        label: cleanMemo || '高額出費',
+                        judgeMethod: 'rule',
+                        judgeReason: `高額出費（${formatYen(threshold)}以上）`
+                    };
+                }
+
+                return {
+                    chip: 'food',
+                    isWaste: false,
+                    label: cleanMemo || '日用品/スーパー',
+                    judgeMethod: 'rule',
+                    judgeReason: '通常の必要な出費と判定'
+                };
+            }
+
+            async function classifyWithGeminiText(amount, memo, dateStr) {
+                const cleanKey = getCleanApiKey();
+                const now = new Date();
+                const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+                const prompt = `家計簿AI判定。基準:「${state.settings.wasteCriteria}」
+入力: ${amount}円, 日付:${dateStr}, 時刻:${timeStr}, メモ:${memo || 'なし'}
+JSONのみ出力:
+{"category":"無駄な支出"|"コンビニ/自販機"|"外食/カフェ"|"遊び/趣味"|"日用品/スーパー"|"交通費"|"サブスク/固定","isWasteful":boolean,"label":"15文字以内ラベル","reason":"20文字以内理由"}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        temperature: 0.1
+                    }
+                };
+
+                const { text } = await callGeminiFast(cleanKey, payload);
+                const parsed = parseJsonSafely(text);
+
+                const mapToChip = {
+                    '無駄な支出': 'waste',
+                    'コンビニ/自販機': 'convenience',
+                    '外食/カフェ': 'dining',
+                    '遊び/趣味': 'hobby',
+                    '日用品/スーパー': 'food',
+                    '食料品・日用品': 'food',
+                    '交通費': 'transport',
+                    'サブスク/固定': 'fixed',
+                    '固定費': 'fixed'
+                };
+
+                const isWaste = Boolean(parsed.isWasteful || parsed.category === '無駄な支出' || parsed.category === 'コンビニ/自販機');
+                const resolvedChip = mapToChip[parsed.category] || (isWaste ? 'waste' : 'food');
+                return {
+                    chip: resolvedChip,
+                    isWaste,
+                    label: (parsed.label || memo || 'AI自動仕分け').trim(),
+                    judgeMethod: 'ai',
+                    judgeReason: (parsed.reason || 'AI高速判定').trim()
+                };
+            }
+
+            // =========================================================================
+            // Receipt Image Compression (900px / JPEG 0.72) & Confirmation Modal Flow
+            // =========================================================================
+            function compressReceiptImage(file, maxDimension = 900, quality = 0.72) {
+                return new Promise((resolve, reject) => {
+                    const objectUrl = URL.createObjectURL(file);
+                    const img = new Image();
+                    img.onload = () => {
+                        try {
+                            let width = img.width;
+                            let height = img.height;
+                            if (width > maxDimension || height > maxDimension) {
+                                if (width >= height) {
+                                    height = Math.round((height * maxDimension) / width);
+                                    width = maxDimension;
+                                } else {
+                                    width = Math.round((width * maxDimension) / height);
+                                    height = maxDimension;
+                                }
+                            }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = width;
+                            canvas.height = height;
+                            const ctx = canvas.getContext('2d');
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillRect(0, 0, width, height);
+                            ctx.drawImage(img, 0, 0, width, height);
+
+                            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+                            const base64 = dataUrl.split(',')[1];
+                            URL.revokeObjectURL(objectUrl);
+                            resolve({ dataUrl, base64, mimeType: 'image/jpeg' });
+                        } catch (err) {
+                            URL.revokeObjectURL(objectUrl);
+                            reject(err);
+                        }
+                    };
+                    img.onerror = () => {
+                        URL.revokeObjectURL(objectUrl);
+                        reject(new Error('画像の読み込みに失敗しました。別の画像でお試しください'));
+                    };
+                    img.src = objectUrl;
+                });
+            }
+
+            async function analyzeReceiptWithGemini(base64Data, mimeType) {
+                const cleanKey = getCleanApiKey();
+                const today = getTodayString();
+
+                const prompt = `レシート画像を解析しJSONのみ出力。基準:「${state.settings.wasteCriteria}」
+{"store":"店名と主な品目(20字以内)","date":"YYYY-MM-DD(不明なら${today})","amount":税込支払合計整数,"category":"無駄な支出"|"コンビニ/自販機"|"外食/カフェ"|"遊び/趣味"|"日用品/スーパー"|"交通費"|"サブスク/固定","isWasteful":boolean,"reason":"判定理由(20字以内)"}`;
+
+                const payload = {
+                    contents: [{
+                        parts: [
+                            { text: prompt },
+                            {
+                                inline_data: {
+                                    mime_type: mimeType,
+                                    data: base64Data
+                                }
+                            }
+                        ]
+                    }],
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        temperature: 0.1
+                    }
+                };
+
+                const { text, usedModel } = await callGeminiFast(cleanKey, payload);
+                const parsed = parseJsonSafely(text);
+                return { ...parsed, usedModel };
+            }
+
+            function loadTesseractScript() {
+                if (window.Tesseract) return Promise.resolve(window.Tesseract);
+                return new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+                    script.onload = () => resolve(window.Tesseract);
+                    script.onerror = () => reject(new Error('OCRライブラリの読み込みに失敗しました'));
+                    document.head.appendChild(script);
+                });
+            }
+
+            async function analyzeReceiptOfflineOCR(dataUrl) {
+                els.receiptStatusTitle.textContent = 'オフライン文字認識を起動中...';
+                els.receiptStatusDetail.textContent = '合計金額を抽出しています';
+                const Tesseract = await loadTesseractScript();
+                const result = await Tesseract.recognize(dataUrl, 'jpn+eng');
+                const text = result?.data?.text || '';
+                const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+
+                let detectedAmount = 0;
+                for (const line of lines) {
+                    if (/合\s*計|お買上|小\s*計|現\s*計|クレジット/.test(line)) {
+                        const nums = line.replace(/,/g, '').match(/\d{2,7}/g);
+                        if (nums) {
+                            const candidate = Math.max(...nums.map(n => parseInt(n, 10)));
+                            if (candidate > 0 && candidate < 1000000) {
+                                detectedAmount = Math.max(detectedAmount, candidate);
+                            }
+                        }
+                    }
+                }
+                if (detectedAmount === 0) {
+                    const allMatches = text.replace(/,/g, '').match(/[¥￥]?\s*(\d{2,6})/g) || [];
+                    const candidates = allMatches
+                        .map(m => parseInt(m.replace(/[^\d]/g, ''), 10))
+                        .filter(n => n >= 50 && n <= 500000);
+                    if (candidates.length > 0) detectedAmount = Math.max(...candidates);
+                }
+                return { amount: detectedAmount };
+            }
+
+            function updateReceiptWasteToggleUI(isWaste) {
+                state.receiptDraft.isWaste = Boolean(isWaste);
+                if (state.receiptDraft.isWaste) {
+                    els.btnRcptWasteYes.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 border-rose-600 bg-rose-600 text-white shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5';
+                    els.btnRcptWasteNo.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 border-slate-200 bg-white text-slate-500 hover:bg-slate-50 transition-all cursor-pointer flex items-center justify-center gap-1.5';
+                } else {
+                    els.btnRcptWasteYes.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 border-slate-200 bg-white text-slate-500 hover:bg-slate-50 transition-all cursor-pointer flex items-center justify-center gap-1.5';
+                    els.btnRcptWasteNo.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 border-emerald-600 bg-emerald-600 text-white shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5';
+                }
+            }
+
+            function openReceiptConfirmationModal(draft) {
+                state.receiptDraft = { ...draft };
+
+                els.receiptModalThumb.src = draft.dataUrl || '';
+                els.rcptAmount.value = draft.amount > 0 ? draft.amount : '';
+                els.rcptDate.value = draft.date || getTodayString();
+                els.rcptCategory.value = draft.chip || 'food';
+                els.rcptMemo.value = draft.memo || '';
+                els.receiptModalReason.textContent = draft.reason || '内容を確認して登録ボタンを押してください';
+
+                if (draft.usedModel) {
+                    els.receiptModalSpeedBadge.textContent = `⚡ 解析完了 (${draft.elapsedSec || '1.5'}秒)`;
+                    els.receiptModalModelBadge.textContent = draft.usedModel;
+                } else {
+                    els.receiptModalSpeedBadge.textContent = '📝 手動確認モード';
+                    els.receiptModalModelBadge.textContent = '';
+                }
+
+                updateReceiptWasteToggleUI(draft.isWaste);
+
+                els.receiptModal.classList.remove('hidden');
+                els.receiptModal.classList.add('flex');
+                els.btnOpenReceiptModalAgain.classList.remove('hidden');
+
+                if (!draft.amount || draft.amount <= 0) {
+                    setTimeout(() => els.rcptAmount.focus(), 80);
+                }
+            }
+
+            function closeReceiptConfirmationModal() {
+                els.receiptModal.classList.add('hidden');
+                els.receiptModal.classList.remove('flex');
+            }
+
+            /**
+             * Guaranteed Click Handler for "出費に登録する" in Receipt Confirmation Modal
+             */
+            function handleConfirmReceiptRegistration() {
+                const numericAmount = parseSafeAmount(els.rcptAmount.value);
+                if (numericAmount <= 0) {
+                    showToast('1円以上の金額を入力してください', 'error');
+                    els.rcptAmount.focus();
+                    return;
+                }
+
+                const dateVal = /^\d{4}-\d{2}-\d{2}$/.test(els.rcptDate.value) ? els.rcptDate.value : getTodayString();
+                const chipVal = els.rcptCategory.value || 'food';
+                const isWasteVal = Boolean(state.receiptDraft.isWaste);
+                const memoVal = (els.rcptMemo.value || '').trim() || getChipObj(chipVal).catName;
+
+                const newTx = {
+                    id: 'rcpt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                    type: 'expense',
+                    chip: chipVal,
+                    isWaste: isWasteVal,
+                    amount: numericAmount,
+                    label: memoVal,
+                    date: dateVal,
+                    judgeMethod: state.receiptDraft.usedModel ? 'ai' : 'manual',
+                    judgeReason: state.receiptDraft.reason || 'レシートから登録',
+                    isReceipt: true,
+                    createdAt: Date.now()
+                };
+
+                state.transactions.push(newTx);
+                saveTransactions();
+
+                if (state.selectedPeriod !== 'all' && !dateVal.startsWith(state.selectedPeriod)) {
+                    state.selectedPeriod = dateVal.slice(0, 7);
+                }
+
+                closeReceiptConfirmationModal();
+                els.receiptStatusBox.classList.add('hidden');
+                els.btnOpenReceiptModalAgain.classList.add('hidden');
+                els.receiptFileInput.value = '';
+
+                render();
+                showToast(`✅ レシートの出費を登録しました！（${memoVal} ${formatYen(numericAmount)}）`, 'ai');
+            }
+
+            /**
+             * Secondary fallback: copy receipt fields directly into main input form
+             */
+            function handleFillReceiptIntoMainForm() {
+                const numericAmount = parseSafeAmount(els.rcptAmount.value);
+                if (numericAmount > 0) {
+                    els.inputAmount.value = numericAmount;
+                }
+                const chipVal = state.receiptDraft.isWaste && els.rcptCategory.value !== 'convenience'
+                    ? 'waste'
+                    : (els.rcptCategory.value || 'food');
+                state.selectedChip = chipVal;
+                renderCategoryChips();
+                updateSubmitButtonStyle();
+
+                if (!state.isExtraOpen) {
+                    state.isExtraOpen = true;
+                    els.extraFields.classList.remove('hidden');
+                    els.extraFields.classList.add('grid');
+                    els.extraChevron.style.transform = 'rotate(180deg)';
+                }
+                els.inputDate.value = els.rcptDate.value || getTodayString();
+                els.inputMemo.value = (els.rcptMemo.value || '').trim();
+
+                closeReceiptConfirmationModal();
+                els.receiptStatusBox.classList.add('hidden');
+                els.receiptFileInput.value = '';
+                els.inputAmount.focus();
+                showToast('入力フォームにレシート内容を反映しました');
+            }
+
+            // Handle Receipt File Selection
+            async function handleReceiptFileChange(e) {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+
+                // Reset input immediately so selecting the same photo again works
+                e.target.value = '';
+
+                els.btnScanReceipt.disabled = true;
+                els.receiptStatusBox.classList.remove('hidden');
+                els.receiptSpinner.classList.remove('hidden');
+                els.btnOpenReceiptModalAgain.classList.add('hidden');
+                els.receiptStatusTitle.textContent = '画像を900pxに軽量化中...';
+                els.receiptStatusDetail.textContent = '高速送信の準備をしています';
+
+                const startTime = performance.now();
+                let compressedDataUrl = '';
+
+                try {
+                    const { dataUrl, base64, mimeType } = await compressReceiptImage(file, 900, 0.72);
+                    compressedDataUrl = dataUrl;
+                    els.receiptPreviewImg.src = dataUrl;
+
+                    if (hasApiKey()) {
+                        els.receiptStatusTitle.textContent = '⚡ Flash-Liteで高速解析中...';
+                        els.receiptStatusDetail.textContent = '金額・店名・無駄遣いを読み取っています';
+
+                        const aiResult = await analyzeReceiptWithGemini(base64, mimeType);
+                        const elapsedSec = ((performance.now() - startTime) / 1000).toFixed(1);
+
+                        els.receiptSpinner.classList.add('hidden');
+
+                        const amountNum = parseSafeAmount(aiResult.amount);
+                        const mapToChip = {
+                            '無駄な支出': 'waste',
+                            'コンビニ/自販機': 'convenience',
+                            '外食/カフェ': 'dining',
+                            '遊び/趣味': 'hobby',
+                            '日用品/スーパー': 'food',
+                            '食料品・日用品': 'food',
+                            '交通費': 'transport',
+                            'サブスク/固定': 'fixed',
+                            '固定費': 'fixed'
+                        };
+
+                        const isWaste = Boolean(aiResult.isWasteful || aiResult.category === '無駄な支出' || aiResult.category === 'コンビニ/自販機');
+                        const resolvedChip = mapToChip[aiResult.category] || (isWaste ? 'waste' : 'food');
+                        const validDate = /^\d{4}-\d{2}-\d{2}$/.test(aiResult.date) ? aiResult.date : getTodayString();
+                        const labelStr = (aiResult.store || 'レシート支出').trim();
+
+                        els.receiptStatusTitle.textContent = amountNum > 0
+                            ? `✅ 読取完了 (${elapsedSec}秒): ${labelStr} ${formatYen(amountNum)}`
+                            : `⚠️ 金額を確認して登録してください (${elapsedSec}秒)`;
+                        els.receiptStatusDetail.textContent = aiResult.reason || '確認画面から登録できます';
+
+                        openReceiptConfirmationModal({
+                            dataUrl: compressedDataUrl,
+                            amount: amountNum,
+                            date: validDate,
+                            chip: resolvedChip,
+                            memo: labelStr,
+                            isWaste,
+                            reason: aiResult.reason || 'AI高速レシート解析',
+                            usedModel: aiResult.usedModel,
+                            elapsedSec
+                        });
+                    } else {
+                        const ocrResult = await analyzeReceiptOfflineOCR(dataUrl);
+                        const elapsedSec = ((performance.now() - startTime) / 1000).toFixed(1);
+                        els.receiptSpinner.classList.add('hidden');
+
+                        const amountNum = parseSafeAmount(ocrResult.amount);
+                        const ruleCheck = classifyRuleBased(amountNum, '', 'auto', getTodayString());
+
+                        els.receiptStatusTitle.textContent = amountNum > 0
+                            ? `✅ 金額抽出完了: ${formatYen(amountNum)}`
+                            : '金額を手入力して登録してください';
+                        els.receiptStatusDetail.textContent = '確認画面で金額・カテゴリを確定できます';
+
+                        openReceiptConfirmationModal({
+                            dataUrl: compressedDataUrl,
+                            amount: amountNum,
+                            date: getTodayString(),
+                            chip: ruleCheck.chip,
+                            memo: '',
+                            isWaste: ruleCheck.isWaste,
+                            reason: amountNum > 0 ? ruleCheck.judgeReason : 'API未設定のため金額を確認してください',
+                            usedModel: '',
+                            elapsedSec
+                        });
+                    }
+                } catch (err) {
+                    console.error('Receipt scan error:', err);
+                    els.receiptSpinner.classList.add('hidden');
+                    els.receiptStatusTitle.textContent = '⚠️ 自動読取に失敗しました（手動入力で登録できます）';
+                    els.receiptStatusDetail.textContent = err.message || '確認画面からそのまま金額を入れて登録できます';
+                    showToast('AI読取がタイムアウトまたはエラーのため、手動確認画面を開きます', 'error');
+
+                    // Even if AI fails, always open the registration modal so the user is never blocked!
+                    openReceiptConfirmationModal({
+                        dataUrl: compressedDataUrl,
+                        amount: 0,
+                        date: getTodayString(),
+                        chip: 'food',
+                        memo: '',
+                        isWaste: false,
+                        reason: '金額を入力して「出費に登録する」を押してください',
+                        usedModel: '',
+                        elapsedSec: ''
+                    });
+                } finally {
+                    els.btnScanReceipt.disabled = false;
+                }
+            }
+
+            // =========================================================================
+            // CSV Export & CSV Import
+            // =========================================================================
+            function handleExportCSV() {
+                if (state.transactions.length === 0) {
+                    showToast('出力するデータがありません', 'error');
+                    return;
+                }
+                const sorted = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date));
+                const headers = ['日付', '区分', 'カテゴリ', '内容', '判定理由', '金額'];
+                const rows = sorted.map(tx => {
+                    const isWaste = isTransactionWaste(tx);
+                    const catName = tx.type === 'income'
+                        ? '収入'
+                        : (isWaste ? '無駄な支出' : getChipObj(tx.chip).catName);
+                    return [
+                        tx.date,
+                        tx.type === 'income' ? '収入' : '支出',
+                        catName,
+                        `"${(tx.label || '').replace(/"/g, '""')}"`,
+                        `"${(tx.judgeReason || '').replace(/"/g, '""')}"`,
+                        tx.type === 'income' ? tx.amount : -tx.amount
+                    ];
+                });
+                const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `kakeibo_${getTodayString().replace(/-/g, '')}.csv`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                showToast('CSVファイルをダウンロードしました');
+            }
+
+            function parseCsvRows(text) {
+                const cleanText = text.replace(/^\uFEFF/, '');
+                const rows = [];
+                let currentRow = [];
+                let currentField = '';
+                let inQuotes = false;
+
+                for (let i = 0; i < cleanText.length; i++) {
+                    const char = cleanText[i];
+                    const nextChar = cleanText[i + 1];
+
+                    if (inQuotes) {
+                        if (char === '"' && nextChar === '"') {
+                            currentField += '"';
+                            i++;
+                        } else if (char === '"') {
+                            inQuotes = false;
+                        } else {
+                            currentField += char;
+                        }
+                    } else {
+                        if (char === '"') {
+                            inQuotes = true;
+                        } else if (char === ',') {
+                            currentRow.push(currentField.trim());
+                            currentField = '';
+                        } else if (char === '\r' && nextChar === '\n') {
+                            currentRow.push(currentField.trim());
+                            rows.push(currentRow);
+                            currentRow = [];
+                            currentField = '';
+                            i++;
+                        } else if (char === '\n' || char === '\r') {
+                            currentRow.push(currentField.trim());
+                            rows.push(currentRow);
+                            currentRow = [];
+                            currentField = '';
+                        } else {
+                            currentField += char;
+                        }
+                    }
+                }
+                if (currentField.length > 0 || currentRow.length > 0) {
+                    currentRow.push(currentField.trim());
+                    rows.push(currentRow);
+                }
+                return rows.filter(r => r.some(cell => cell !== ''));
+            }
+
+            function normalizeImportedDate(rawDate) {
+                if (!rawDate) return null;
+                const cleaned = rawDate.trim().replace(/\//g, '-');
+                const match = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+                if (!match) return null;
+                return `${match[1]}-${String(parseInt(match[2], 10)).padStart(2, '0')}-${String(parseInt(match[3], 10)).padStart(2, '0')}`;
+            }
+
+            function mapCategoryNameToChip(catName, isWasteFlag) {
+                const c = (catName || '').trim();
+                if (/コンビニ|自販機/.test(c)) return 'convenience';
+                if (/外食|カフェ/.test(c)) return 'dining';
+                if (/趣味|娯楽|遊び/.test(c)) return 'hobby';
+                if (/交通/.test(c)) return 'transport';
+                if (/固定|サブスク/.test(c)) return 'fixed';
+                if (isWasteFlag || /無駄/.test(c)) return 'waste';
+                return 'food';
+            }
+
+            function convertCsvToTransactions(csvText) {
+                const rows = parseCsvRows(csvText);
+                if (rows.length === 0) return [];
+
+                let startIdx = /日付|区分|金額|カテゴリ/.test(rows[0].join(',')) ? 1 : 0;
+                const parsedItems = [];
+                const baseTime = Date.now();
+
+                for (let i = startIdx; i < rows.length; i++) {
+                    const cols = rows[i];
+                    if (cols.length < 3) continue;
+
+                    const dateStr = normalizeImportedDate(cols[0]);
+                    if (!dateStr) continue;
+
+                    let typeStr = '', catStr = '', labelStr = '', reasonStr = '', rawAmountStr = '';
+                    if (cols.length >= 6) {
+                        [ , typeStr, catStr, labelStr, reasonStr, rawAmountStr ] = cols;
+                    } else if (cols.length === 5) {
+                        [ , typeStr, catStr, labelStr, rawAmountStr ] = cols;
+                    } else {
+                        typeStr = cols[1];
+                        labelStr = cols[2];
+                        rawAmountStr = cols[cols.length - 1];
+                    }
+
+                    const numericAmount = parseInt(String(rawAmountStr).replace(/[^\d.-]/g, ''), 10);
+                    if (isNaN(numericAmount) || numericAmount === 0) continue;
+
+                    const isIncome = /収入/.test(typeStr) || /収入/.test(catStr) || (!/支出/.test(typeStr) && numericAmount > 0 && cols.length < 6);
+                    const absAmount = Math.abs(numericAmount);
+                    const isWaste = !isIncome && (/無駄/.test(catStr) || /無駄/.test(typeStr) || /コンビニ/.test(catStr));
+
+                    parsedItems.push({
+                        id: 'csv_' + (baseTime + i).toString(36) + '_' + i,
+                        type: isIncome ? 'income' : 'expense',
+                        chip: isIncome ? null : mapCategoryNameToChip(catStr, isWaste),
+                        isWaste,
+                        amount: absAmount,
+                        label: labelStr || (isIncome ? '収入' : (catStr || '復元データ')),
+                        date: dateStr,
+                        judgeMethod: reasonStr ? 'manual' : null,
+                        judgeReason: reasonStr || null,
+                        isReceipt: false,
+                        createdAt: baseTime + i
+                    });
+                }
+                return parsedItems;
+            }
+
+            function closeCsvImportModal() {
+                els.csvImportModal.classList.add('hidden');
+                els.csvImportModal.classList.remove('flex');
+                state.pendingCsvRecords = [];
+            }
+
+            async function handleCsvFileSelected(e) {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                e.target.value = '';
+
+                try {
+                    const buffer = await file.arrayBuffer();
+                    let decodedText = new TextDecoder('utf-8').decode(buffer);
+                    if (decodedText.includes('\uFFFD')) {
+                        try { decodedText = new TextDecoder('shift-jis').decode(buffer); } catch (_) {}
+                    }
+
+                    const records = convertCsvToTransactions(decodedText);
+                    if (records.length === 0) {
+                        showToast('読み込める明細データがCSV内に見つかりませんでした', 'error');
+                        return;
+                    }
+
+                    state.pendingCsvRecords = records;
+                    const months = Array.from(new Set(records.map(r => r.date.slice(0, 7)))).sort();
+                    const rangeLabel = months.length > 1
+                        ? `${formatYearMonthJP(months[0])} 〜 ${formatYearMonthJP(months[months.length - 1])}`
+                        : formatYearMonthJP(months[0]);
+
+                    els.csvImportFilename.textContent = `ファイル: ${file.name}`;
+                    els.csvImportSummary.textContent = `検出件数: ${records.length}件（対象期間: ${rangeLabel}）`;
+                    els.csvImportModal.classList.remove('hidden');
+                    els.csvImportModal.classList.add('flex');
+                } catch (err) {
+                    console.error('CSV parse error:', err);
+                    showToast('CSVファイルの読み込みに失敗しました', 'error');
+                }
+            }
+
+            function executeCsvMerge() {
+                const incoming = state.pendingCsvRecords;
+                if (!incoming || incoming.length === 0) return;
+
+                const existingSignatures = new Set(
+                    state.transactions.map(tx => `${tx.date}|${tx.type}|${tx.amount}|${(tx.label || '').trim()}`)
+                );
+
+                let addedCount = 0;
+                let skippedCount = 0;
+
+                incoming.forEach(item => {
+                    const sig = `${item.date}|${item.type}|${item.amount}|${(item.label || '').trim()}`;
+                    if (existingSignatures.has(sig)) {
+                        skippedCount++;
+                    } else {
+                        existingSignatures.add(sig);
+                        state.transactions.push(item);
+                        addedCount++;
+                    }
+                });
+
+                state.selectedPeriod = 'all';
+                state.isSampleBannerVisible = false;
+                saveTransactions();
+                closeCsvImportModal();
+                render();
+
+                showToast(
+                    skippedCount > 0
+                        ? `📂 ${addedCount}件を復元しました（重複 ${skippedCount}件スキップ）`
+                        : `📂 過去の記録 ${addedCount}件を復元しました！`,
+                    'ai'
+                );
+            }
+
+            function executeCsvOverwrite() {
+                const incoming = state.pendingCsvRecords;
+                if (!incoming || incoming.length === 0) return;
+
+                state.transactions = [...incoming];
+                state.selectedPeriod = 'all';
+                state.isSampleBannerVisible = false;
+                saveTransactions();
+                closeCsvImportModal();
+                render();
+                showToast(`🔄 CSVから ${incoming.length}件を上書き復元しました！`, 'ai');
+            }
+
+            // =========================================================================
+            // UI Rendering
+            // =========================================================================
+            function renderCategoryChips() {
+                els.categoryButtons.innerHTML = '';
+                CATEGORY_CHIPS.forEach(chip => {
+                    const isSelected = state.selectedChip === chip.id;
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+
+                    if (chip.isAuto) {
+                        btn.className = `px-3 py-2 rounded-xl text-xs font-extrabold border transition-all cursor-pointer ${
+                            isSelected
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs ring-2 ring-indigo-600/20'
+                                : 'bg-indigo-50/70 text-indigo-700 border-indigo-200 hover:bg-indigo-100/80'
+                        }`;
+                    } else if (chip.isIncome) {
+                        btn.className = `px-3 py-2 rounded-xl text-xs font-extrabold border transition-all cursor-pointer ${
+                            isSelected
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                : 'bg-emerald-50/70 text-emerald-700 border-emerald-200 hover:bg-emerald-100/80'
+                        }`;
+                    } else if (chip.isWaste) {
+                        btn.className = `px-2.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            isSelected
+                                ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                                : 'bg-rose-50/70 text-rose-700 border-rose-200 hover:bg-rose-100/80'
+                        }`;
+                    } else {
+                        btn.className = `px-2.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            isSelected
+                                ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`;
+                    }
+
+                    btn.textContent = chip.label;
+                    btn.addEventListener('click', () => {
+                        state.selectedChip = chip.id;
+                        renderCategoryChips();
+                        updateSubmitButtonStyle();
+                        els.inputAmount.focus();
+                    });
+                    els.categoryButtons.appendChild(btn);
+                });
+            }
+
+            function updateSubmitButtonStyle() {
+                if (state.isSubmitting) {
+                    els.btnSubmit.disabled = true;
+                    els.btnSubmit.className = 'px-5 sm:px-7 py-3 rounded-xl font-extrabold text-sm sm:text-base text-white bg-indigo-500 transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-wait shrink-0';
+                    els.submitIcon.innerHTML = `<svg class="w-4 h-4 animate-spin-fast" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>`;
+                    els.submitLabel.textContent = '判定中';
+                    return;
+                }
+
+                els.btnSubmit.disabled = false;
+
+                if (state.selectedChip === 'income') {
+                    els.btnSubmit.className = 'px-5 sm:px-7 py-3 rounded-xl font-extrabold text-sm sm:text-base text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0';
+                    els.submitIcon.textContent = '＋';
+                    els.submitLabel.textContent = '収入追加';
+                } else if (state.selectedChip === 'auto') {
+                    els.btnSubmit.className = 'px-5 sm:px-7 py-3 rounded-xl font-extrabold text-sm sm:text-base text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0';
+                    els.submitIcon.textContent = hasApiKey() ? '⚡' : '＋';
+                    els.submitLabel.textContent = '自動追加';
+                } else if (state.selectedChip === 'waste' || state.selectedChip === 'convenience') {
+                    els.btnSubmit.className = 'px-5 sm:px-7 py-3 rounded-xl font-extrabold text-sm sm:text-base text-white bg-rose-600 hover:bg-rose-700 active:scale-[0.98] transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0';
+                    els.submitIcon.textContent = '🔥';
+                    els.submitLabel.textContent = '無駄記録';
+                } else {
+                    els.btnSubmit.className = 'px-5 sm:px-7 py-3 rounded-xl font-extrabold text-sm sm:text-base text-white bg-slate-900 hover:bg-slate-800 active:scale-[0.98] transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0';
+                    els.submitIcon.textContent = '＋';
+                    els.submitLabel.textContent = '即登録';
+                }
+            }
+
+            function updatePeriodOptions() {
+                const currentVal = state.selectedPeriod;
+                const monthsSet = new Set([getCurrentYearMonth()]);
+                state.transactions.forEach(tx => {
+                    if (tx.date && tx.date.length >= 7) monthsSet.add(tx.date.slice(0, 7));
+                });
+
+                const sortedMonths = Array.from(monthsSet).sort((a, b) => b.localeCompare(a));
+                els.periodFilter.innerHTML = `<option value="all">全期間</option>`;
+                sortedMonths.forEach(ym => {
+                    const option = document.createElement('option');
+                    option.value = ym;
+                    option.textContent = formatYearMonthJP(ym);
+                    els.periodFilter.appendChild(option);
+                });
+
+                els.periodFilter.value = (currentVal === 'all' || monthsSet.has(currentVal)) ? currentVal : 'all';
+                state.selectedPeriod = els.periodFilter.value;
+            }
+
+            function getMonthlyStats() {
+                const monthlyMap = new Map();
+                state.transactions.forEach(tx => {
+                    if (!tx.date || tx.date.length < 7) return;
+                    const ym = tx.date.slice(0, 7);
+                    if (!monthlyMap.has(ym)) {
+                        monthlyMap.set(ym, { ym, totalExpense: 0, wasteExpense: 0, income: 0 });
+                    }
+                    const entry = monthlyMap.get(ym);
+                    if (tx.type === 'income') {
+                        entry.income += tx.amount;
+                    } else {
+                        entry.totalExpense += tx.amount;
+                        if (isTransactionWaste(tx)) entry.wasteExpense += tx.amount;
+                    }
+                });
+
+                const ascMonths = Array.from(monthlyMap.values()).sort((a, b) => a.ym.localeCompare(b.ym));
+                return ascMonths.map((item, idx) => {
+                    const ratio = item.totalExpense > 0 ? Math.round((item.wasteExpense / item.totalExpense) * 100) : 0;
+                    if (idx === 0) return { ...item, ratio, diff: null };
+                    return { ...item, ratio, diff: item.wasteExpense - ascMonths[idx - 1].wasteExpense };
+                });
+            }
+
+            function renderCategoryBreakdown(targetMonth, targetMonthLabel) {
+                const monthExpenses = state.transactions.filter(tx =>
+                    tx.type !== 'income' && tx.date && tx.date.startsWith(targetMonth)
+                );
+
+                if (monthExpenses.length === 0) {
+                    els.categoryBreakdownSection.classList.add('hidden');
+                    return;
+                }
+
+                els.categoryBreakdownSection.classList.remove('hidden');
+                els.breakdownTitle.textContent = `${targetMonthLabel}のカテゴリ別支出内訳`;
+
+                const totalsByCat = new Map();
+                let grandTotal = 0;
+
+                monthExpenses.forEach(tx => {
+                    const chipObj = getChipObj(tx.chip);
+                    const key = chipObj.id;
+                    const prev = totalsByCat.get(key) || { chipObj, amount: 0 };
+                    prev.amount += tx.amount;
+                    totalsByCat.set(key, prev);
+                    grandTotal += tx.amount;
+                });
+
+                const sortedCats = Array.from(totalsByCat.values()).sort((a, b) => b.amount - a.amount);
+                els.breakdownSummaryText.textContent = `計 ${formatYen(grandTotal)}`;
+
+                els.breakdownBar.innerHTML = sortedCats.map(item => {
+                    const pct = grandTotal > 0 ? Math.max(2, (item.amount / grandTotal) * 100) : 0;
+                    return `<div style="width: ${pct}%; background-color: ${item.chipObj.colorHex};" title="${item.chipObj.catName}: ${formatYen(item.amount)}"></div>`;
+                }).join('');
+
+                els.breakdownLegend.innerHTML = sortedCats.map(item => {
+                    const pct = grandTotal > 0 ? Math.round((item.amount / grandTotal) * 100) : 0;
+                    return `
+                        <span class="inline-flex items-center gap-1.5 text-slate-600">
+                            <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${item.chipObj.colorHex};"></span>
+                            <span class="font-bold">${escapeHTML(item.chipObj.catName)}</span>
+                            <span class="text-slate-400 tabular-nums">${formatYen(item.amount)} (${pct}%)</span>
+                        </span>
+                    `;
+                }).join('');
+            }
+
+            function renderMonthlyComparisonTable(enrichedAsc) {
+                if (enrichedAsc.length === 0) {
+                    els.monthlyComparisonBody.innerHTML = '';
+                    els.tableEmptyState.classList.remove('hidden');
+                    return;
+                }
+
+                els.tableEmptyState.classList.add('hidden');
+                const descMonths = [...enrichedAsc].reverse();
+
+                els.monthlyComparisonBody.innerHTML = descMonths.map(row => {
+                    const isSelectedRow = state.selectedPeriod === row.ym;
+                    let diffText = '—';
+                    let diffClass = 'text-slate-400';
+                    let badgeHtml = '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">基準月</span>';
+
+                    if (row.diff !== null) {
+                        if (row.diff < 0) {
+                            const saved = Math.abs(row.diff);
+                            diffText = `-${formatYen(saved)}`;
+                            diffClass = 'text-emerald-600 font-extrabold';
+                            badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">🎉 -${formatYen(saved)} 削減</span>`;
+                        } else if (row.diff > 0) {
+                            diffText = `+${formatYen(row.diff)}`;
+                            diffClass = 'text-rose-600 font-extrabold';
+                            badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200">⚠️ +${formatYen(row.diff)} 増加</span>`;
+                        } else {
+                            diffText = '±¥0';
+                            diffClass = 'text-slate-500 font-bold';
+                            badgeHtml = `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">先月と同額</span>`;
+                        }
+                    }
+
+                    return `
+                        <tr data-ym="${row.ym}" class="month-row hover:bg-slate-50 transition-colors cursor-pointer ${isSelectedRow ? 'bg-indigo-50/60' : ''}">
+                            <td class="py-3 pr-3 font-extrabold text-slate-800 whitespace-nowrap">
+                                <span class="inline-flex items-center gap-1.5">
+                                    ${isSelectedRow ? '<span class="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>' : ''}
+                                    ${formatYearMonthJP(row.ym)}
+                                </span>
+                            </td>
+                            <td class="py-3 px-3 text-right text-slate-600 tabular-nums whitespace-nowrap">${formatYen(row.totalExpense)}</td>
+                            <td class="py-3 px-3 text-right font-extrabold text-rose-600 tabular-nums whitespace-nowrap">${formatYen(row.wasteExpense)}</td>
+                            <td class="py-3 px-3 text-right text-xs tabular-nums whitespace-nowrap ${diffClass}">${diffText}</td>
+                            <td class="py-3 pl-3 text-right whitespace-nowrap">${badgeHtml}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            function render() {
+                updateAiStatusUI();
+                updatePeriodOptions();
+
+                const monthlyAsc = getMonthlyStats();
+                renderMonthlyComparisonTable(monthlyAsc);
+
+                els.btnResetPeriodTable.classList.toggle('hidden', state.selectedPeriod === 'all');
+                els.sampleBanner.classList.toggle('hidden', !(state.isSampleBannerVisible && state.transactions.length > 0));
+
+                let allIncome = 0;
+                let allExpense = 0;
+                state.transactions.forEach(tx => {
+                    if (tx.type === 'income') allIncome += tx.amount;
+                    else allExpense += tx.amount;
+                });
+                const cumulativeBalance = allIncome - allExpense;
+
+                const targetMonth = state.selectedPeriod === 'all' ? getCurrentYearMonth() : state.selectedPeriod;
+                const targetMonthLabel = state.selectedPeriod === 'all' ? '今月' : formatYearMonthJP(targetMonth);
+                const targetStats = monthlyAsc.find(m => m.ym === targetMonth) || { income: 0, totalExpense: 0, wasteExpense: 0, ratio: 0, diff: null };
+
+                renderCategoryBreakdown(targetMonth, targetMonthLabel);
+
+                els.summaryBalance.textContent = cumulativeBalance < 0 ? `-${formatYen(cumulativeBalance)}` : formatYen(cumulativeBalance);
+                els.summaryBalance.className = `text-2xl font-extrabold tracking-tight tabular-nums mt-1.5 ${
+                    cumulativeBalance < 0 ? 'text-rose-600' : 'text-slate-900'
+                }`;
+                els.summaryIncomeMini.textContent = `${targetMonthLabel}収入 +${formatYen(targetStats.income)}`;
+
+                els.labelExpense.textContent = `${targetMonthLabel}の総支出`;
+                els.subExpenseMonth.textContent = formatYearMonthJP(targetMonth);
+                els.summaryExpense.textContent = formatYen(targetStats.totalExpense);
+
+                els.labelWaste.textContent = `${targetMonthLabel}の無駄遣い合計`;
+                els.summaryWaste.textContent = formatYen(targetStats.wasteExpense);
+                els.wasteRatioBadge.textContent = `無駄比率 ${targetStats.ratio}%`;
+
+                if (targetStats.diff === null) {
+                    els.wasteDiffBadge.textContent = '先月比: 基準月';
+                } else if (targetStats.diff < 0) {
+                    els.wasteDiffBadge.textContent = `先月比 -${formatYen(Math.abs(targetStats.diff))} 削減！`;
+                } else if (targetStats.diff > 0) {
+                    els.wasteDiffBadge.textContent = `先月比 +${formatYen(targetStats.diff)} 増加`;
+                } else {
+                    els.wasteDiffBadge.textContent = '先月比 ±¥0';
+                }
+
+                const periodFiltered = state.transactions.filter(tx =>
+                    state.selectedPeriod === 'all' || (tx.date && tx.date.startsWith(state.selectedPeriod))
+                );
+
+                els.filterTabs.forEach(tab => {
+                    const filterKey = tab.getAttribute('data-filter');
+                    if (filterKey === state.listFilter) {
+                        tab.className = filterKey === 'waste'
+                            ? 'filter-tab px-3 py-1.5 rounded-lg bg-rose-600 text-white shadow-2xs transition-all flex items-center gap-1 cursor-pointer'
+                            : 'filter-tab px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs transition-all flex items-center gap-1 cursor-pointer';
+                    } else {
+                        tab.className = 'filter-tab px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1 cursor-pointer';
+                    }
+                });
+
+                const listFiltered = periodFiltered.filter(tx => {
+                    if (state.listFilter === 'waste') return isTransactionWaste(tx);
+                    if (state.listFilter === 'income') return tx.type === 'income';
+                    return true;
+                });
+
+                listFiltered.sort((a, b) => {
+                    if (b.date !== a.date) return b.date.localeCompare(a.date);
+                    return (b.createdAt || 0) - (a.createdAt || 0);
+                });
+
+                els.historyCount.textContent = `${listFiltered.length}件`;
+                els.transactionList.innerHTML = '';
+
+                if (listFiltered.length === 0) {
+                    els.emptyState.classList.remove('hidden');
+                    els.emptyTitle.textContent = state.listFilter === 'waste'
+                        ? 'この期間の「無駄遣い」はありません'
+                        : '該当する記録がありません';
+                } else {
+                    els.emptyState.classList.add('hidden');
+
+                    listFiltered.forEach(tx => {
+                        const isIncome = tx.type === 'income';
+                        const chipObj = isIncome ? null : getChipObj(tx.chip);
+                        const isWaste = isTransactionWaste(tx);
+
+                        const titleText = tx.label && tx.label.trim() !== ''
+                            ? tx.label.trim()
+                            : (isIncome ? '収入' : chipObj.catName);
+
+                        const badgeHtml = isIncome
+                            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">💰 収入</span>`
+                            : `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold border ${isWaste ? 'bg-rose-100 text-rose-700 border-rose-200' : chipObj.badgeClass}">${isWaste ? '🔥 無駄遣い' : chipObj.catName}</span>`;
+
+                        const receiptBadge = tx.isReceipt
+                            ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">📷 レシート</span>`
+                            : '';
+
+                        let judgeTagHtml = '';
+                        if (!isIncome && tx.judgeReason) {
+                            const isAi = tx.judgeMethod === 'ai';
+                            const tagStyle = isAi
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
+                                : 'bg-slate-100 text-slate-600 border-slate-200/80';
+                            const prefixIcon = isAi ? '⚡ AI:' : '⚙️ ルール:';
+                            judgeTagHtml = `
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${tagStyle} max-w-full truncate">
+                                    <span>${prefixIcon}</span>
+                                    <span class="truncate">${escapeHTML(tx.judgeReason)}</span>
+                                </span>
+                            `;
+                        }
+
+                        const quickWasteToggleHtml = !isIncome ? `
+                            <button
+                                type="button"
+                                data-id="${tx.id}"
+                                class="btn-toggle-waste px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                                    isWaste
+                                        ? 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                                        : 'bg-rose-50/80 text-rose-600 border-rose-200 hover:bg-rose-100'
+                                }"
+                            >
+                                ${isWaste ? '必要な出費へ' : '無駄遣いへ'}
+                            </button>
+                        ` : '';
+
+                        const item = document.createElement('div');
+                        item.className = `rounded-xl px-4 py-3 border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                            isWaste
+                                ? 'bg-rose-50/40 border-rose-200/90 hover:border-rose-300'
+                                : 'bg-white border-slate-200/70 hover:border-slate-300'
+                        }`;
+
+                        item.innerHTML = `
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    ${badgeHtml}
+                                    ${receiptBadge}
+                                    <span class="text-xs text-slate-400 tabular-nums">${formatDateDisplay(tx.date)}</span>
+                                    ${judgeTagHtml}
+                                </div>
+                                <p class="text-sm font-extrabold text-slate-800 truncate">${escapeHTML(titleText)}</p>
+                            </div>
+                            <div class="flex items-center justify-end gap-2 sm:gap-2.5 shrink-0 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                                ${quickWasteToggleHtml}
+                                <span class="text-base font-extrabold tabular-nums ${
+                                    isIncome ? 'text-emerald-600' : (isWaste ? 'text-rose-600' : 'text-slate-800')
+                                }">
+                                    ${isIncome ? '+' : '-'}${formatYen(tx.amount)}
+                                </span>
+                                <button
+                                    type="button"
+                                    data-id="${tx.id}"
+                                    aria-label="この履歴を削除"
+                                    class="btn-delete p-1.5 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                >
+                                    <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                </button>
+                            </div>
+                        `;
+                        els.transactionList.appendChild(item);
+                    });
+                }
+            }
+
+            // =========================================================================
+            // Form & Action Handlers
+            // =========================================================================
+            async function handleFormSubmit(e) {
+                e.preventDefault();
+                if (state.isSubmitting) return;
+
+                const amountVal = parseSafeAmount(els.inputAmount.value);
+                if (amountVal <= 0) {
+                    showToast('1円以上の金額を入力してください', 'error');
+                    els.inputAmount.focus();
+                    return;
+                }
+
+                const dateVal = els.inputDate.value || getTodayString();
+                const memoVal = els.inputMemo.value.trim();
+
+                // Income Tag (0ms instant registration)
+                if (state.selectedChip === 'income') {
+                    state.transactions.push({
+                        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                        type: 'income',
+                        chip: null,
+                        isWaste: false,
+                        amount: amountVal,
+                        label: memoVal || '収入',
+                        date: dateVal,
+                        judgeMethod: null,
+                        judgeReason: null,
+                        createdAt: Date.now()
+                    });
+                    saveTransactions();
+                    els.inputAmount.value = '';
+                    els.inputMemo.value = '';
+                    els.inputAmount.focus();
+                    if (state.selectedPeriod !== 'all' && !dateVal.startsWith(state.selectedPeriod)) {
+                        state.selectedPeriod = dateVal.slice(0, 7);
+                    }
+                    render();
+                    showToast(`💰 収入 ${formatYen(amountVal)} を記録しました`);
+                    return;
+                }
+
+                // Expense: Only call Gemini AI when 'auto' is selected AND API key exists
+                let classification;
+                if (state.selectedChip === 'auto' && hasApiKey()) {
+                    state.isSubmitting = true;
+                    updateSubmitButtonStyle();
+                    try {
+                        classification = await classifyWithGeminiText(amountVal, memoVal, dateVal);
+                    } catch (err) {
+                        console.warn('Fast Gemini fallback to rules:', err);
+                        classification = classifyRuleBased(amountVal, memoVal, state.selectedChip, dateVal);
+                        showToast('AI応答遅延のためルール判定で即登録しました', 'error');
+                    } finally {
+                        state.isSubmitting = false;
+                        updateSubmitButtonStyle();
+                    }
+                } else {
+                    // Fixed category tag or no API key -> 0ms instant registration
+                    classification = classifyRuleBased(amountVal, memoVal, state.selectedChip, dateVal);
+                }
+
+                state.transactions.push({
+                    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                    type: 'expense',
+                    chip: classification.chip,
+                    isWaste: classification.isWaste,
+                    amount: amountVal,
+                    label: classification.label,
+                    date: dateVal,
+                    judgeMethod: classification.judgeMethod,
+                    judgeReason: classification.judgeReason,
+                    createdAt: Date.now()
+                });
+
+                saveTransactions();
+                els.inputAmount.value = '';
+                els.inputMemo.value = '';
+                els.inputAmount.focus();
+
+                if (state.selectedPeriod !== 'all' && !dateVal.startsWith(state.selectedPeriod)) {
+                    state.selectedPeriod = dateVal.slice(0, 7);
+                }
+
+                render();
+
+                if (classification.isWaste) {
+                    showToast(`🔥 無駄遣い (${formatYen(amountVal)}) として記録: ${classification.judgeReason || ''}`, classification.judgeMethod === 'ai' ? 'ai' : 'success');
+                } else {
+                    showToast(`${classification.label} (${formatYen(amountVal)}) を記録しました`);
+                }
+            }
+
+            function handleToggleWaste(id) {
+                const target = state.transactions.find(tx => tx.id === id);
+                if (!target || target.type === 'income') return;
+
+                const currentlyWaste = isTransactionWaste(target);
+                if (currentlyWaste) {
+                    target.isWaste = false;
+                    if (target.chip === 'waste') target.chip = 'food';
+                    target.judgeMethod = 'manual';
+                    target.judgeReason = '手動で必要な出費に変更';
+                    showToast('✨ 必要な出費に変更しました');
+                } else {
+                    target.isWaste = true;
+                    target.judgeMethod = 'manual';
+                    target.judgeReason = '手動で無駄遣いに変更';
+                    showToast('🔥 無駄遣いに変更しました');
+                }
+                saveTransactions();
+                render();
+            }
+
+            function handleDeleteTransaction(id) {
+                state.transactions = state.transactions.filter(tx => tx.id !== id);
+                saveTransactions();
+                render();
+                showToast('明細を削除しました');
+            }
+
+            function insertSampleData(silent = false) {
+                const samples = [
+                    { type: 'income', chip: null, isWaste: false, amount: 220000, label: '給料・バイト代', date: getOffsetMonthDate(-1, 25), judgeMethod: null, judgeReason: null, isReceipt: false },
+                    { type: 'expense', chip: 'fixed', isWaste: false, amount: 68000, label: '家賃・光熱費', date: getOffsetMonthDate(-1, 27), judgeMethod: 'manual', judgeReason: null, isReceipt: false },
+                    { type: 'expense', chip: 'food', isWaste: false, amount: 24500, label: 'スーパーまとめ買い', date: getOffsetMonthDate(-1, 15), judgeMethod: 'ai', judgeReason: '生活必需の食料品', isReceipt: true },
+                    { type: 'expense', chip: 'convenience', isWaste: true, amount: 5400, label: 'コンビニ (スイーツ・軽食)', date: getOffsetMonthDate(-1, 10), judgeMethod: 'ai', judgeReason: 'コンビニでの嗜好品購入', isReceipt: true },
+                    { type: 'expense', chip: 'waste', isWaste: true, amount: 3800, label: '終電後のタクシー代', date: getOffsetMonthDate(-1, 22), judgeMethod: 'ai', judgeReason: '避けられるタクシー利用', isReceipt: false },
+
+                    { type: 'income', chip: null, isWaste: false, amount: 220000, label: '給料・バイト代', date: getOffsetMonthDate(0, 1), judgeMethod: null, judgeReason: null, isReceipt: false },
+                    { type: 'expense', chip: 'fixed', isWaste: false, amount: 68000, label: '家賃・光熱費', date: getOffsetMonthDate(0, 1), judgeMethod: 'manual', judgeReason: null, isReceipt: false },
+                    { type: 'expense', chip: 'food', isWaste: false, amount: 12400, label: 'イオン (自炊食材・日用品)', date: getOffsetMonthDate(0, 2), judgeMethod: 'ai', judgeReason: '自炊食材・日用品', isReceipt: true },
+                    { type: 'expense', chip: 'convenience', isWaste: true, amount: 780, label: 'ファミマ (お菓子・コーヒー)', date: getOffsetMonthDate(0, 3), judgeMethod: 'ai', judgeReason: 'コンビニでのついで買い', isReceipt: true }
+                ];
+
+                const now = Date.now();
+                samples.forEach((s, i) => {
+                    state.transactions.push({
+                        id: 'sample_' + (now + i).toString(36),
+                        ...s,
+                        createdAt: now + i
+                    });
+                });
+
+                state.selectedPeriod = 'all';
+                if (!silent) {
+                    saveTransactions();
+                    render();
+                    showToast('見本データを復元しました');
+                }
+            }
+
+            function handleClearAllData(skipConfirm = false) {
+                if (state.transactions.length === 0) {
+                    showToast('削除するデータがありません', 'error');
+                    return;
+                }
+                const executeClear = () => {
+                    state.transactions = [];
+                    state.selectedPeriod = 'all';
+                    state.isSampleBannerVisible = false;
+                    saveTransactions();
+                    render();
+                    showToast('すべてのデータを消去しました');
+                };
+                if (skipConfirm) {
+                    executeClear();
+                    return;
+                }
+                openConfirmModal(
+                    '全データの削除',
+                    '保存されているすべての収支・削減データを消去します。この操作は取り消せません。',
+                    'すべて削除する',
+                    executeClear
+                );
+            }
+
+            // Settings Modal Handlers
+            function openSettingsModal() {
+                els.settingApiKey.value = state.settings.apiKey || '';
+                els.settingApiKey.type = 'password';
+                els.btnToggleKeyVis.textContent = '表示';
+                renderModelOptionsInSettings(state.settings.cachedFlashModels || []);
+                els.settingModel.value = state.settings.model || 'auto';
+                els.apiTestResult.classList.add('hidden');
+                els.settingWasteCriteria.value = state.settings.wasteCriteria || DEFAULT_SETTINGS.wasteCriteria;
+                els.settingThreshold.value = state.settings.threshold ?? DEFAULT_SETTINGS.threshold;
+
+                els.settingsModal.classList.remove('hidden');
+                els.settingsModal.classList.add('flex');
+            }
+
+            function closeSettingsModal() {
+                els.settingsModal.classList.add('hidden');
+                els.settingsModal.classList.remove('flex');
+            }
+
+            async function handleTestApiConnection() {
+                const tempKey = els.settingApiKey.value.replace(/\s+/g, '').trim();
+                const tempPreferred = els.settingModel.value || 'auto';
+
+                if (!tempKey) {
+                    showToast('テストするAPIキーを入力してください', 'error');
+                    els.settingApiKey.focus();
+                    return;
+                }
+
+                els.btnTestApi.disabled = true;
+                els.testApiLabel.textContent = '高速テスト中...';
+                els.apiTestResult.classList.add('hidden');
+
+                const t0 = performance.now();
+                try {
+                    const { text, usedModel, discoveredModels } = await callGeminiFast(
+                        tempKey,
+                        { contents: [{ parts: [{ text: 'OK' }] }] },
+                        { preferredModel: tempPreferred, forceRefreshModels: true }
+                    );
+                    const sec = ((performance.now() - t0) / 1000).toFixed(2);
+
+                    state.settings.apiKey = tempKey;
+                    if (Array.isArray(discoveredModels) && discoveredModels.length > 0) {
+                        state.settings.cachedFlashModels = discoveredModels;
+                    }
+                    saveSettings();
+                    updateAiStatusUI();
+                    updateSubmitButtonStyle();
+                    renderModelOptionsInSettings(discoveredModels);
+
+                    els.apiTestResult.className = 'rounded-xl p-3 text-xs font-bold leading-relaxed border bg-emerald-50 border-emerald-200 text-emerald-800';
+                    els.apiTestResult.textContent = `⚡ 接続成功 (${sec}秒)！使用モデル: ${usedModel}（応答: ${text.trim().slice(0, 15)}）`;
+                    els.apiTestResult.classList.remove('hidden');
+                    showToast(`⚡ ${usedModel} に ${sec}秒 で接続しました！`, 'ai');
+                } catch (err) {
+                    console.error('API test failed:', err);
+                    els.apiTestResult.className = 'rounded-xl p-3 text-xs font-bold leading-relaxed border bg-rose-50 border-rose-200 text-rose-700 break-words';
+                    els.apiTestResult.textContent = `❌ 接続失敗: ${err.message}`;
+                    els.apiTestResult.classList.remove('hidden');
+                    showToast('接続に失敗しました。エラー内容をご確認ください', 'error');
+                } finally {
+                    els.btnTestApi.disabled = false;
+                    els.testApiLabel.textContent = '接続テスト＆一覧取得';
+                }
+            }
+
+            // Initialization
+            function init() {
+                els.inputDate.value = getTodayString();
+                loadState();
+                renderCategoryChips();
+                updateSubmitButtonStyle();
+                render();
+
+                // Receipt Scanner & Confirmation Modal Handlers
+                els.btnScanReceipt.addEventListener('click', () => els.receiptFileInput.click());
+                els.receiptFileInput.addEventListener('change', handleReceiptFileChange);
+                els.btnOpenReceiptModalAgain.addEventListener('click', () => {
+                    els.receiptModal.classList.remove('hidden');
+                    els.receiptModal.classList.add('flex');
+                });
+                els.btnCloseReceiptModal.addEventListener('click', closeReceiptConfirmationModal);
+                els.receiptModal.addEventListener('click', (e) => {
+                    if (e.target === els.receiptModal) closeReceiptConfirmationModal();
+                });
+                els.btnRcptWasteYes.addEventListener('click', () => updateReceiptWasteToggleUI(true));
+                els.btnRcptWasteNo.addEventListener('click', () => updateReceiptWasteToggleUI(false));
+                els.rcptCategory.addEventListener('change', () => {
+                    const cat = els.rcptCategory.value;
+                    if (cat === 'waste' || cat === 'convenience') {
+                        updateReceiptWasteToggleUI(true);
+                    }
+                });
+                els.btnRcptRegister.addEventListener('click', handleConfirmReceiptRegistration);
+                els.btnRcptFillForm.addEventListener('click', handleFillReceiptIntoMainForm);
+
+                // Collapsible Extra Fields
+                els.btnToggleExtra.addEventListener('click', () => {
+                    state.isExtraOpen = !state.isExtraOpen;
+                    els.extraFields.classList.toggle('hidden', !state.isExtraOpen);
+                    els.extraFields.classList.toggle('grid', state.isExtraOpen);
+                    els.extraChevron.style.transform = state.isExtraOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+                });
+
+                // Form Submit
+                els.form.addEventListener('submit', handleFormSubmit);
+
+                // Period Filter & Table Row Click
+                els.periodFilter.addEventListener('change', (e) => {
+                    state.selectedPeriod = e.target.value;
+                    render();
+                });
+                els.btnResetPeriodTable.addEventListener('click', () => {
+                    state.selectedPeriod = 'all';
+                    render();
+                });
+                els.monthlyComparisonBody.addEventListener('click', (e) => {
+                    const row = e.target.closest('.month-row');
+                    if (row) {
+                        const ym = row.getAttribute('data-ym');
+                        state.selectedPeriod = (state.selectedPeriod === ym) ? 'all' : ym;
+                        render();
+                        showToast(state.selectedPeriod === 'all' ? '全期間表示に戻しました' : `${formatYearMonthJP(ym)}を表示中`);
+                    }
+                });
+
+                // History Filter Tabs & List Actions
+                els.filterTabs.forEach(tab => {
+                    tab.addEventListener('click', () => {
+                        state.listFilter = tab.getAttribute('data-filter');
+                        render();
+                    });
+                });
+                els.transactionList.addEventListener('click', (e) => {
+                    const deleteBtn = e.target.closest('.btn-delete');
+                    if (deleteBtn) {
+                        const id = deleteBtn.getAttribute('data-id');
+                        if (id) handleDeleteTransaction(id);
+                        return;
+                    }
+                    const toggleBtn = e.target.closest('.btn-toggle-waste');
+                    if (toggleBtn) {
+                        const id = toggleBtn.getAttribute('data-id');
+                        if (id) handleToggleWaste(id);
+                    }
+                });
+
+                // Footer & Sample & CSV Backup/Restore
+                els.btnBannerClear.addEventListener('click', () => handleClearAllData(true));
+                els.btnEmptySample.addEventListener('click', () => insertSampleData(false));
+                els.btnEmptyRestoreCsv.addEventListener('click', () => els.csvFileInput.click());
+                els.btnImportCsv.addEventListener('click', () => els.csvFileInput.click());
+                els.csvFileInput.addEventListener('change', handleCsvFileSelected);
+                els.btnExportCsv.addEventListener('click', handleExportCSV);
+                els.btnClearData.addEventListener('click', () => handleClearAllData(false));
+
+                // CSV Import Modal
+                els.btnCloseCsvModal.addEventListener('click', closeCsvImportModal);
+                els.btnCancelCsvImport.addEventListener('click', closeCsvImportModal);
+                els.csvImportModal.addEventListener('click', (e) => {
+                    if (e.target === els.csvImportModal) closeCsvImportModal();
+                });
+                els.btnCsvMerge.addEventListener('click', executeCsvMerge);
+                els.btnCsvOverwrite.addEventListener('click', executeCsvOverwrite);
+
+                // Confirm Modal
+                els.modalCancel.addEventListener('click', closeConfirmModal);
+                els.modalConfirm.addEventListener('click', () => {
+                    if (pendingConfirmCallback) pendingConfirmCallback();
+                    closeConfirmModal();
+                });
+                els.confirmModal.addEventListener('click', (e) => {
+                    if (e.target === els.confirmModal) closeConfirmModal();
+                });
+
+                // Settings Modal
+                els.btnOpenSettings.addEventListener('click', openSettingsModal);
+                els.btnCloseSettings.addEventListener('click', closeSettingsModal);
+                els.settingsModal.addEventListener('click', (e) => {
+                    if (e.target === els.settingsModal) closeSettingsModal();
+                });
+                els.settingModel.addEventListener('change', () => {
+                    renderModelOptionsInSettings(state.settings.cachedFlashModels || []);
+                });
+                els.btnToggleKeyVis.addEventListener('click', () => {
+                    if (els.settingApiKey.type === 'password') {
+                        els.settingApiKey.type = 'text';
+                        els.btnToggleKeyVis.textContent = '隠す';
+                    } else {
+                        els.settingApiKey.type = 'password';
+                        els.btnToggleKeyVis.textContent = '表示';
+                    }
+                });
+                els.btnTestApi.addEventListener('click', handleTestApiConnection);
+                els.btnResetSettings.addEventListener('click', () => {
+                    els.settingModel.value = 'auto';
+                    els.settingWasteCriteria.value = DEFAULT_SETTINGS.wasteCriteria;
+                    els.settingThreshold.value = DEFAULT_SETTINGS.threshold;
+                    renderModelOptionsInSettings(state.settings.cachedFlashModels || []);
+                    showToast('初期値に戻しました（「設定を保存する」で確定）');
+                });
+                els.btnSaveSettings.addEventListener('click', () => {
+                    state.settings.apiKey = els.settingApiKey.value.replace(/\s+/g, '').trim();
+                    state.settings.model = els.settingModel.value || 'auto';
+                    state.settings.wasteCriteria = els.settingWasteCriteria.value.trim() || DEFAULT_SETTINGS.wasteCriteria;
+                    state.settings.threshold = Math.max(0, parseInt(els.settingThreshold.value, 10) || 0);
+
+                    saveSettings();
+                    updateAiStatusUI();
+                    updateSubmitButtonStyle();
+                    closeSettingsModal();
+                    showToast('AI高速化・自動判定設定を保存しました');
+                });
+            }
+
+            window.addEventListener('DOMContentLoaded', init);
+        })();
+    </script>
+</body>
+</html>
